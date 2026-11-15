@@ -1,0 +1,19 @@
+# Dependensi dan hasil build
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+.wrangler/
+*.local
+
+# Rahasia lokal
+.env*
+!.env.example
+.dev.vars
+
+# Dokumen kerja lokal
+CLAUDE.md
+docs/
+
+.DS_Store
