@@ -60,3 +60,35 @@ describe('single captures', () => {
     expect(captures('W:WKa1,c3:Bd4,e5')).toEqual([])
   })
 })
+
+describe('multiple captures', () => {
+  test('a man must finish the whole sequence', () => {
+    const [move, ...others] = captureMoves(parsePosition('W:Wa1:Bb2,d4'))
+    expect(others).toEqual([])
+    expect(move!.path.map(squareName)).toEqual(['c3', 'e5'])
+    expect(move!.captured.map(squareName)).toEqual(['b2', 'd4'])
+  })
+
+  test('a man may choose between branches', () => {
+    expect(captures('W:Wc1:Bd2,d4,f4')).toEqual(['c1xc5 d2,d4', 'c1xg5 d2,f4'])
+  })
+
+  test('a man that reaches the last row stops, even if a king could go on', () => {
+    expect(captures('W:Wf6:Be7,c7')).toEqual(['f6xd8 e7'])
+  })
+
+  test('a king must land where it can capture again', () => {
+    expect(captures('W:WKa1:Bd4,e7')).toEqual(['a1xd8 d4,e7'])
+  })
+
+  test('a captured piece blocks the way until the move ends', () => {
+    // From b4 or a5 the king could go back through c3 to reach f2, if c3 were already gone.
+    expect(captures('W:WKe1:Bc3,f2,f4')).toEqual([
+      'e1xa1 c3,f2,f4', 'e1xa5 c3', 'e1xb2 c3,f2,f4', 'e1xb4 c3',
+    ])
+  })
+
+  test('a king may end on the square it started from', () => {
+    expect(captures('W:WKe7:Bg3,d4,g5,d6')).toContain('e7xe7 d4,d6,g3,g5')
+  })
+})
