@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
-import { legalMoves } from './moves.ts'
+import { applyMove, legalMoves } from './moves.ts'
 import type { Move } from './moves.ts'
-import { parsePosition, squareName } from './notation.ts'
+import { formatPosition, parsePosition, squareName } from './notation.ts'
 
 const names = (moves: Move[]) => moves.map((move) => `${squareName(move.from)}-${squareName(move.to)}`).sort()
 const captures = (text: string) =>
@@ -112,5 +112,35 @@ describe('choosing a capture', () => {
   test('a blocked side has no moves', () => {
     expect(legalMoves(parsePosition('W:Wa3:Bb4,c5'))).toEqual([])
     expect(legalMoves(parsePosition('W:W:Bb4'))).toEqual([])
+  })
+})
+
+describe('applying a move', () => {
+  const play = (text: string) => {
+    const position = parsePosition(text)
+    return legalMoves(position).map((move) => formatPosition(applyMove(position, move)))
+  }
+
+  test('moves the piece, removes every captured piece, and passes the turn', () => {
+    expect(play('W:Wa1:Bb2,d4,h8')).toEqual(['B:We5:Bh8'])
+  })
+
+  test('crowns a man on the last row', () => {
+    expect(play('W:Wa7:B')).toEqual(['B:WKb8:B'])
+    expect(play('B:W:Bb2')).toEqual(['W:W:BKa1', 'W:W:BKc1'])
+  })
+
+  test('crowns a man that captures onto the last row and ends its turn', () => {
+    expect(play('W:Wf6:Be7,c7')).toEqual(['B:WKd8:Bc7'])
+  })
+
+  test('keeps a king that captures back to its starting square', () => {
+    expect(play('W:WKe7:Bg3,d4,g5,d6')).toContain('B:WKe7:B')
+  })
+
+  test('leaves the given position unchanged', () => {
+    const position = parsePosition('W:Wa1:Bb2')
+    applyMove(position, legalMoves(position)[0]!)
+    expect(formatPosition(position)).toBe('W:Wa1:Bb2')
   })
 })
