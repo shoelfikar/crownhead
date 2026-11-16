@@ -1,5 +1,5 @@
-import { SQUARES, colOf, rowOf, squareAt } from './board.ts'
-import type { Board, Piece, Position } from './board.ts'
+import { SQUARES, WHITE, colOf, rowOf, squareAt } from './board.ts'
+import type { Board, Piece, Position, Side } from './board.ts'
 
 export type Move = {
   readonly from: number
@@ -27,7 +27,7 @@ const RAYS = Array.from({ length: SQUARES }, (_, square) =>
   }),
 )
 
-const isKing = (piece: Piece) => piece === 2 || piece === -2
+export const isKing = (piece: Piece) => piece === 2 || piece === -2
 
 function directions(piece: Piece) {
   if (isKing(piece)) return ALL
@@ -108,4 +108,15 @@ export function legalMoves(position: Position): Move[] {
     if (!unique.has(key)) unique.set(key, move)
   }
   return [...unique.values()]
+}
+
+/** Plays a move taken from `legalMoves`. It does not check that the move is legal. */
+export function applyMove({ board, turn }: Position, { from, to, captured }: Move): Position {
+  const next = [...board]
+  const piece = next[from]!
+  next[from] = 0
+  for (const square of captured) next[square] = 0
+  const crowned = rowOf(to) === (turn === WHITE ? 7 : 0)
+  next[to] = crowned ? ((turn * 2) as Piece) : piece
+  return { board: next, turn: -turn as Side }
 }
