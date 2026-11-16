@@ -34,7 +34,7 @@ function directions(piece: Piece) {
   return piece > 0 ? UP : DOWN
 }
 
-export function quietMoves({ board, turn }: Position): Move[] {
+function quietMoves({ board, turn }: Position): Move[] {
   const moves: Move[] = []
   board.forEach((piece, from) => {
     if (piece * turn <= 0) return
@@ -75,7 +75,7 @@ function jumps(board: Board, from: number, piece: Piece, taken: readonly number[
  * A capture goes on for as long as the piece can jump. A man reaching the last row always stops
  * there: it is still a man until the move ends, so it has no way forward.
  */
-export function captureMoves({ board, turn }: Position): Move[] {
+function captureMoves({ board, turn }: Position): Move[] {
   const moves: Move[] = []
   board.forEach((piece, from) => {
     if (piece * turn <= 0) return
@@ -93,4 +93,19 @@ export function captureMoves({ board, turn }: Position): Move[] {
     extend(from, [], [])
   })
   return moves
+}
+
+/**
+ * Capturing is mandatory, but any capture may be chosen. Paths that start, end, and capture the
+ * same are one move, because they lead to the same position.
+ */
+export function legalMoves(position: Position): Move[] {
+  const captures = captureMoves(position)
+  if (captures.length === 0) return quietMoves(position)
+  const unique = new Map<string, Move>()
+  for (const move of captures) {
+    const key = `${move.from} ${move.to} ${move.captured.toSorted((a, b) => a - b)}`
+    if (!unique.has(key)) unique.set(key, move)
+  }
+  return [...unique.values()]
 }

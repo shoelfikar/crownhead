@@ -1,14 +1,15 @@
 import { describe, expect, test } from 'vitest'
-import { captureMoves, quietMoves } from './moves.ts'
+import { legalMoves } from './moves.ts'
 import type { Move } from './moves.ts'
 import { parsePosition, squareName } from './notation.ts'
 
 const names = (moves: Move[]) => moves.map((move) => `${squareName(move.from)}-${squareName(move.to)}`).sort()
 const captures = (text: string) =>
-  captureMoves(parsePosition(text))
+  legalMoves(parsePosition(text))
+    .filter(({ captured }) => captured.length > 0)
     .map(({ from, to, captured }) => `${squareName(from)}x${squareName(to)} ${captured.map(squareName).sort()}`)
     .sort()
-const quiet = (text: string) => names(quietMoves(parsePosition(text)))
+const quiet = (text: string) => names(legalMoves(parsePosition(text)))
 
 describe('quiet moves', () => {
   test('a man steps one square forward only', () => {
@@ -63,7 +64,7 @@ describe('single captures', () => {
 
 describe('multiple captures', () => {
   test('a man must finish the whole sequence', () => {
-    const [move, ...others] = captureMoves(parsePosition('W:Wa1:Bb2,d4'))
+    const [move, ...others] = legalMoves(parsePosition('W:Wa1:Bb2,d4'))
     expect(others).toEqual([])
     expect(move!.path.map(squareName)).toEqual(['c3', 'e5'])
     expect(move!.captured.map(squareName)).toEqual(['b2', 'd4'])
@@ -90,5 +91,26 @@ describe('multiple captures', () => {
 
   test('a king may end on the square it started from', () => {
     expect(captures('W:WKe7:Bg3,d4,g5,d6')).toContain('e7xe7 d4,d6,g3,g5')
+  })
+})
+
+describe('choosing a capture', () => {
+  test('any capture rules out quiet moves', () => {
+    const moves = legalMoves(parsePosition('W:Wd4,a1:Be5'))
+    expect(names(moves)).toEqual(['d4-f6'])
+  })
+
+  test('the shorter capture is allowed', () => {
+    expect(captures('W:Wa1,g3:Bb2,d4,f4')).toEqual(['a1xe5 b2,d4', 'g3xe5 f4'])
+  })
+
+  test('going around the same circle both ways counts once', () => {
+    const moves = captures('W:WKe7:Bg3,d4,g5,d6')
+    expect(moves).toEqual(['e7xd8 d4,d6,g3,g5', 'e7xe7 d4,d6,g3,g5', 'e7xf6 d4,d6,g3,g5', 'e7xf8 d4,d6,g3,g5', 'e7xh6 d4,d6,g5'])
+  })
+
+  test('a blocked side has no moves', () => {
+    expect(legalMoves(parsePosition('W:Wa3:Bb4,c5'))).toEqual([])
+    expect(legalMoves(parsePosition('W:W:Bb4'))).toEqual([])
   })
 })
