@@ -4,6 +4,8 @@ import type { Board, Piece, Position } from './board.ts'
 export type Move = {
   readonly from: number
   readonly to: number
+  /** Every landing square in order, ending with `to`. */
+  readonly path: readonly number[]
   readonly captured: readonly number[]
 }
 
@@ -39,7 +41,7 @@ export function quietMoves({ board, turn }: Position): Move[] {
     for (const direction of directions(piece)) {
       for (const to of RAYS[from]![direction]!) {
         if (board[to] !== 0) break
-        moves.push({ from, to, captured: [] })
+        moves.push({ from, to, path: [to], captured: [] })
         if (!isKing(piece)) break
       }
     }
@@ -47,15 +49,18 @@ export function quietMoves({ board, turn }: Position): Move[] {
   return moves
 }
 
-/** Every enemy piece that can be jumped from a square, with the squares to land on behind it. */
-function jumps(board: Board, from: number, piece: Piece) {
+/**
+ * Every enemy piece that can be jumped from a square, with the squares to land on behind it.
+ * Pieces already taken this turn stay on the board: they block, and cannot be jumped again.
+ */
+function jumps(board: Board, from: number, piece: Piece, taken: readonly number[]) {
   const found: { victim: number; landings: number[] }[] = []
   for (const direction of directions(piece)) {
     const ray = RAYS[from]![direction]!
     let i = 0
     if (isKing(piece)) while (board[ray[i]!] === 0) i++
     const victim = ray[i]
-    if (victim === undefined || board[victim]! * piece >= 0) continue
+    if (victim === undefined || board[victim]! * piece >= 0 || taken.includes(victim)) continue
     const landings = []
     for (i++; board[ray[i]!] === 0; i++) {
       landings.push(ray[i]!)
@@ -66,13 +71,26 @@ function jumps(board: Board, from: number, piece: Piece) {
   return found
 }
 
+/**
+ * A capture goes on for as long as the piece can jump. A man reaching the last row always stops
+ * there: it is still a man until the move ends, so it has no way forward.
+ */
 export function captureMoves({ board, turn }: Position): Move[] {
   const moves: Move[] = []
   board.forEach((piece, from) => {
     if (piece * turn <= 0) return
-    for (const { victim, landings } of jumps(board, from, piece)) {
-      for (const to of landings) moves.push({ from, to, captured: [victim] })
+    // The moving piece leaves its square, so a king may pass over or land on it again.
+    const lifted = board.with(from, 0)
+    const extend = (at: number, path: readonly number[], captured: readonly number[]) => {
+      for (const { victim, landings } of jumps(lifted, at, piece, captured)) {
+        const taken = [...captured, victim]
+        const onward = landings.filter((square) => jumps(lifted, square, piece, taken).length > 0)
+        for (const square of onward) extend(square, [...path, square], taken)
+        if (onward.length > 0) continue
+        for (const to of landings) moves.push({ from, to, path: [...path, to], captured: taken })
+      }
     }
+    extend(from, [], [])
   })
   return moves
 }
