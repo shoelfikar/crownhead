@@ -16,7 +16,7 @@ const DOWN = [2, 3]
 const ALL = [0, 1, 2, 3]
 
 /** RAYS[square][direction] lists the squares from nearest to the edge. */
-const RAYS = Array.from({ length: SQUARES }, (_, square) =>
+export const RAYS = Array.from({ length: SQUARES }, (_, square) =>
   STEPS.map(([dRow, dCol]) => {
     const ray = []
     for (let n = 1; ; n++) {
