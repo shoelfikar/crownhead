@@ -8,7 +8,8 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "match": "node tools/match.ts"
+    "match": "node tools/match.ts",
+    "test:strength": "vitest run --config vitest.strength.config.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
