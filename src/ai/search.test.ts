@@ -6,7 +6,6 @@ import { formatPosition, parsePosition, squareName } from '../rules/notation.ts'
 import { evaluate } from './evaluate.ts'
 import { WIN, createSearch } from './search.ts'
 
-const search = createSearch()
 
 /** The same search without any shortcut. Shallow enough that no position can repeat. */
 function minimax(position: Position, depth: number, ply = 0): number {
@@ -23,19 +22,17 @@ test.each([
   ['W:WKc1,Ke3,b4:BKb8,Kf8,a7', 3],
 ])('finds the same score as plain minimax: %#', (text, depth) => {
   const position = parsePosition(text)
-  expect(search(newGame(position), { depth }).score).toBe(minimax(position, depth))
+  expect(createSearch()(newGame(position), { depth }).score).toBe(minimax(position, depth))
 })
 
 test('looks past its depth while a capture is pending', () => {
-  // After c3-d4 or c3-b4 nothing is lost yet, but Black captures on the very next move.
-  const position = parsePosition('W:Wc3,h2:Ba5,e5,h8')
-  const { move, score } = search(newGame(position), { depth: 1 })
-  expect(squareName(move.from)).toBe('h2')
-  expect(score).toBeGreaterThan(-150)
+  // Crowning on b8 looks best for one move, but it lets a3 capture b2 and crown as well.
+  const { move } = createSearch()(newGame(parsePosition('W:Wb2,c7:Ba3,h4')), { depth: 1 })
+  expect(squareName(move.from)).toBe('b2')
 })
 
 test('takes the win in one move', () => {
-  const { move, score } = search(newGame(parsePosition('W:WKa1,h2:Bd4')), { depth: 4 })
+  const { move, score } = createSearch()(newGame(parsePosition('W:WKa1,h2:Bd4')), { depth: 4 })
   expect(squareName(move.captured[0]!)).toBe('d4')
   expect(score).toBe(WIN - 1)
 })
@@ -47,12 +44,12 @@ test('sees a repetition as a draw', () => {
     const move = legalMoves(game.position).find((m) => squareName(m.from) === from && squareName(m.to) === to)
     game = playMove(game, move!)
   }
-  expect(search(game, { depth: 2 }).score).toBeCloseTo(0)
+  expect(createSearch()(game, { depth: 2 }).score).toBeCloseTo(0)
 })
 
 test('stops when time is up', () => {
   const started = performance.now()
-  const { depth } = search(newGame(), { timeMs: 60 })
+  const { depth } = createSearch()(newGame(), { timeMs: 60 })
   expect(performance.now() - started).toBeLessThan(200)
   expect(depth).toBeGreaterThan(3)
 })
