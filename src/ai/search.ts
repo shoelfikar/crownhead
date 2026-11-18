@@ -38,7 +38,8 @@ export function createSearch() {
       const moves = legalMoves(position)
       if (moves.length === 0) return ply - WIN
       if (quiet >= QUIET_PLIES) return 0
-      if (depth <= 0) return evaluate(position)
+      // Never judge a position in the middle of an exchange: a pending capture has to be played out.
+      if (depth <= 0 && moves[0]!.captured.length === 0) return evaluate(position)
 
       line.push(hash)
       let best = -Infinity

@@ -12,7 +12,7 @@ const search = createSearch()
 function minimax(position: Position, depth: number, ply = 0): number {
   const moves = legalMoves(position)
   if (moves.length === 0) return ply - WIN
-  if (depth === 0) return evaluate(position)
+  if (depth <= 0 && moves[0]!.captured.length === 0) return evaluate(position)
   return Math.max(...moves.map((move) => -minimax(applyMove(position, move), depth - 1, ply + 1)))
 }
 
@@ -24,6 +24,14 @@ test.each([
 ])('finds the same score as plain minimax: %#', (text, depth) => {
   const position = parsePosition(text)
   expect(search(newGame(position), { depth }).score).toBe(minimax(position, depth))
+})
+
+test('looks past its depth while a capture is pending', () => {
+  // After c3-d4 or c3-b4 nothing is lost yet, but Black captures on the very next move.
+  const position = parsePosition('W:Wc3,h2:Ba5,e5,h8')
+  const { move, score } = search(newGame(position), { depth: 1 })
+  expect(squareName(move.from)).toBe('h2')
+  expect(score).toBeGreaterThan(-150)
 })
 
 test('takes the win in one move', () => {
