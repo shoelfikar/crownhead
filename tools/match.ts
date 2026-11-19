@@ -1,15 +1,20 @@
 // Plays two players against each other on several processes:
 //   npm run match -- <player> <player> [games] [seed]
-// A player is a name from PLAYERS, or a file whose default export creates one.
+// MS sets Hard's thinking time per move. A player is a name from PLAYERS, or a file whose default export creates one.
 import { fork } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
+import { createComputer } from '../src/ai/levels.ts'
 import { playMatch, points, randomPlayer, seededRandom } from './arena.ts'
 import type { Player, Score } from './arena.ts'
 
 const PROCESSES = 4
+const HARD_TIME_MS = process.env.MS ? Number(process.env.MS) : undefined
 
 const PLAYERS: Record<string, (seed: number) => Player> = {
   random: (seed) => randomPlayer(seededRandom(seed)),
+  easy: (seed) => createComputer('easy', seededRandom(seed)),
+  medium: (seed) => createComputer('medium', seededRandom(seed)),
+  hard: (seed) => createComputer('hard', seededRandom(seed), HARD_TIME_MS),
 }
 
 async function createPlayer(name: string, seed: number): Promise<Player> {
