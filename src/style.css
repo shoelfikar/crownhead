@@ -1,8 +1,44 @@
 :root {
   color-scheme: dark;
   font-family: system-ui, sans-serif;
+  background: radial-gradient(circle at 50% 40%, #3a2c22, #17110d 75%) fixed;
 }
 
 body {
   margin: 0;
+}
+
+main {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-items: center;
+  height: 100dvh;
+}
+
+h1 {
+  margin: 16px 0 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+#board {
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+#board canvas {
+  display: block;
+}
+
+#reset-view {
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0 0 16px;
+  padding: 0 20px;
+  border: 1px solid #ffffff30;
+  border-radius: 22px;
+  background: #ffffff12;
+  color: inherit;
+  font: inherit;
 }
