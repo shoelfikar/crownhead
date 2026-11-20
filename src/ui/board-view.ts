@@ -6,8 +6,10 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { BLACK, WHITE } from '../rules/board.ts'
 import type { Position, Side } from '../rules/board.ts'
+import type { Move } from '../rules/moves.ts'
 import { loadModels } from './models.ts'
 import { createPieces } from './pieces.ts'
+import type { Animation } from './pieces.ts'
 
 const HALF_BOARD = 4.66
 const TILT = 0.62
@@ -53,11 +55,22 @@ export async function createBoardView(container: HTMLElement) {
   controls.maxPolarAngle = MAX_TILT
 
   let side: Side = WHITE
+  let running: { animation: Animation; startedAt: number | null; finish: () => void } | null = null
   let frameRequested = false
   let frames = 0
 
-  function draw() {
+  function draw(now: number) {
     frameRequested = false
+    if (running) {
+      running.startedAt ??= now
+      if (running.animation(now - running.startedAt)) {
+        const { finish } = running
+        running = null
+        finish()
+      } else {
+        requestDraw()
+      }
+    }
     frames++
     renderer.render(scene, camera)
   }
@@ -124,11 +137,23 @@ export async function createBoardView(container: HTMLElement) {
     /** Shows a position at once, seen from the given side. */
     show(position: Position, from: Side) {
       const turned = from !== side
+      // A move still being animated belongs to the old position.
+      running?.finish()
+      running = null
       side = from
       pieces.faceViewer(from)
       pieces.show(position)
       if (turned) resetCamera()
       requestDraw()
+    },
+    /** Animates a move from `legalMoves` on the position now shown. Resolves when it has ended. */
+    play(position: Position, move: Move): Promise<void> {
+      const animation = pieces.animate(position, move)
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+      return new Promise((resolve) => {
+        running = { animation: reduced ? () => animation(Infinity) : animation, startedAt: null, finish: resolve }
+        requestDraw()
+      })
     },
     /** How many frames were drawn so far. */
     frameCount: () => frames,
