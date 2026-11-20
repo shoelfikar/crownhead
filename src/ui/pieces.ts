@@ -1,5 +1,5 @@
 import { Group, MathUtils, Mesh, Vector3 } from 'three'
-import { BLACK, colOf, rowOf } from '../rules/board.ts'
+import { BLACK, SQUARES, colOf, rowOf } from '../rules/board.ts'
 import type { Piece, Position, Side } from '../rules/board.ts'
 import { applyMove, isKing } from '../rules/moves.ts'
 import type { Move } from '../rules/moves.ts'
@@ -18,6 +18,18 @@ const SLIDE_HEIGHT = 0.08
 
 /** Where a square's center is in the 3D scene: White sits at positive z, one unit is one square. */
 export const squareCenter = (square: number) => new Vector3(colOf(square) - 3.5, 0, 3.5 - rowOf(square))
+
+/** The playable square closest to a point on the board, or null outside the board. */
+export function nearestSquare({ x, z }: Vector3): number | null {
+  if (Math.max(Math.abs(x), Math.abs(z)) > 4) return null
+  let nearest = 0
+  for (let square = 1; square < SQUARES; square++) {
+    const { x: x1, z: z1 } = squareCenter(square)
+    const { x: x0, z: z0 } = squareCenter(nearest)
+    if (Math.hypot(x1 - x, z1 - z) < Math.hypot(x0 - x, z0 - z)) nearest = square
+  }
+  return nearest
+}
 
 const smooth = (t: number) => MathUtils.smootherstep(t, 0, 1)
 
@@ -58,14 +70,20 @@ export function createPieces(models: PieceModels) {
     board.forEach((piece, square) => piece !== 0 && add(square, piece))
   }
 
-  /** Plays a move from `legalMoves` on the position now shown: every jump, then removals, then crowning. */
-  function animate(position: Position, move: Move): Animation {
+  /**
+   * Plays a legal move on the position now shown: every jump, then removals, then crowning. To play
+   * one jump at a time, pass its index in the path; removals and crowning wait for the last one.
+   */
+  function animate(position: Position, move: Move, onlyLeg?: number): Animation {
     const moving = bySquare.get(move.from)!
-    const captured = move.captured.map((square) => bySquare.get(square)!)
-    const lift = captured.length > 0 ? JUMP_HEIGHT : SLIDE_HEIGHT
+    const last = onlyLeg === undefined || onlyLeg === move.path.length - 1
+    const captured = last ? move.captured.map((square) => bySquare.get(square)!) : []
+    const lift = move.captured.length > 0 ? JUMP_HEIGHT : SLIDE_HEIGHT
+    const squares = [move.from, ...move.path]
+    const first = onlyLeg ?? 0
     let time = 0
-    const legs = move.path.map((square, i) => {
-      const from = squareCenter(i === 0 ? move.from : move.path[i - 1]!)
+    const legs = squares.slice(first + 1, last ? undefined : first + 2).map((square, i) => {
+      const from = squareCenter(squares[first + i]!)
       const to = squareCenter(square)
       const start = time
       time += LEG_MS + LEG_MS_PER_SQUARE * Math.abs(to.x - from.x)
@@ -74,7 +92,7 @@ export function createPieces(models: PieceModels) {
     const removeStart = time
     const removeEnd = captured.length > 0 ? removeStart + REMOVE_MS : removeStart
     const after = applyMove(position, move).board[move.to]!
-    const crowned = after !== position.board[move.from]
+    const crowned = last && after !== position.board[move.from]
     const end = crowned ? removeEnd + CROWN_MS : removeEnd
     let crown: Group | undefined
     let ended = false
@@ -99,12 +117,14 @@ export function createPieces(models: PieceModels) {
         crown.position.y = PIECE_HEIGHT + (1 - fall * fall) * 1.2
       }
       if (elapsed < end) return false
+      ended = true
+      if (!last) return true
 
       for (const piece of captured) group.remove(piece)
       for (const square of move.captured) bySquare.delete(square)
       bySquare.delete(move.from)
       bySquare.set(move.to, moving)
-      return (ended = true)
+      return true
     }
   }
 

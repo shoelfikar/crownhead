@@ -96,14 +96,18 @@ function captureMoves({ board, turn }: Position): Move[] {
 }
 
 /**
- * Capturing is mandatory, but any capture may be chosen. Paths that start, end, and capture the
- * same are one move, because they lead to the same position.
+ * Every way to play a turn, square by square. Capturing is mandatory, but any capture may be
+ * chosen. A person picks each landing square, so routes that end the same are all listed.
  */
-export function legalMoves(position: Position): Move[] {
+export function legalPaths(position: Position): Move[] {
   const captures = captureMoves(position)
-  if (captures.length === 0) return quietMoves(position)
+  return captures.length > 0 ? captures : quietMoves(position)
+}
+
+/** Like `legalPaths`, but routes that start, end, and capture the same count as one move. */
+export function legalMoves(position: Position): Move[] {
   const unique = new Map<string, Move>()
-  for (const move of captures) {
+  for (const move of legalPaths(position)) {
     const key = `${move.from} ${move.to} ${move.captured.toSorted((a, b) => a - b)}`
     if (!unique.has(key)) unique.set(key, move)
   }

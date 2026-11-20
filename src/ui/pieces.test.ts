@@ -5,7 +5,7 @@ import type { Piece, Position } from '../rules/board.ts'
 import { SQUARES, startPosition } from '../rules/board.ts'
 import { applyMove, legalMoves } from '../rules/moves.ts'
 import { parsePosition } from '../rules/notation.ts'
-import { createPieces, squareCenter } from './pieces.ts'
+import { createPieces, nearestSquare, squareCenter } from './pieces.ts'
 
 const model = (name: string) => Object.assign(new Mesh(), { name })
 const create = () =>
@@ -63,4 +63,26 @@ test('keeps captured pieces in view until the last jump', () => {
   expect(pieces.group.children).toHaveLength(4)
   step(Infinity)
   expect(pieces.group.children).toHaveLength(2)
+})
+
+test('plays a capture one jump at a time', () => {
+  const pieces = create()
+  const position = parsePosition('W:Wa1:Bb2,d4,h6')
+  pieces.show(position)
+  const move = legalMoves(position)[0]!
+  expect(move.path).toHaveLength(2)
+  pieces.animate(position, move, 0)(Infinity)
+  expect(pieces.group.children).toHaveLength(4)
+  pieces.animate(position, move, 1)(Infinity)
+  expect(seen(pieces.group)).toEqual(applyMove(position, move).board)
+})
+
+test('finds the square nearest to a tap, also from a light square', () => {
+  for (let square = 0; square < SQUARES; square++) {
+    const center = squareCenter(square)
+    expect(nearestSquare(center)).toBe(square)
+    expect(nearestSquare(center.clone().add(new Vector3(0.45, 0, 0.45)))).toBe(square)
+    if (center.x > -3 && center.x < 3) expect(nearestSquare(center.clone().add(new Vector3(0.7, 0, 0)))).toBe(square)
+  }
+  expect(nearestSquare(new Vector3(4.2, 0, 0))).toBeNull()
 })
