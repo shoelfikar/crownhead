@@ -1,6 +1,6 @@
 import {
-  ACESFilmicToneMapping, DirectionalLight, Mesh, PMREMGenerator, PerspectiveCamera,
-  PlaneGeometry, Scene, ShadowMaterial, Vector3, WebGLRenderer,
+  ACESFilmicToneMapping, DirectionalLight, Mesh, PMREMGenerator, PerspectiveCamera, Plane,
+  PlaneGeometry, Raycaster, Scene, ShadowMaterial, Vector2, Vector3, WebGLRenderer,
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
@@ -8,15 +8,22 @@ import { BLACK, WHITE } from '../rules/board.ts'
 import type { Position, Side } from '../rules/board.ts'
 import type { Move } from '../rules/moves.ts'
 import { loadModels } from './models.ts'
-import { createPieces } from './pieces.ts'
+import { createMarkers } from './markers.ts'
+import type { Marks } from './markers.ts'
+import { createPieces, nearestSquare } from './pieces.ts'
 import type { Animation } from './pieces.ts'
 
 const HALF_BOARD = 4.66
-const TILT = 0.62
+const BOARD_BOTTOM = -0.42
+const TILT = 0.56
+/** On an upright screen the board is as wide as it gets, so look from higher up to make it taller. */
+const UPRIGHT_TILT = 0.34
 const MAX_TILT = 1.15
 const MAX_TURN = 0.8
 /** Share of the view the board may fill, which leaves a margin around it. */
-const FILL = 0.95
+const FILL = 0.96
+/** Moving further than this many pixels turns the board instead of choosing a square. */
+const TAP_SLOP = 8
 
 /** Draws the board into a container and keeps it fitted. Draws a frame only when something changed. */
 export async function createBoardView(container: HTMLElement) {
@@ -41,12 +48,13 @@ export async function createBoardView(container: HTMLElement) {
 
   const table = new Mesh(new PlaneGeometry(40, 40), new ShadowMaterial({ opacity: 0.35 }))
   table.rotation.x = -Math.PI / 2
-  table.position.y = -0.42
+  table.position.y = BOARD_BOTTOM
   table.receiveShadow = true
 
   const models = await loadModels()
   const pieces = createPieces(models)
-  scene.add(sun, table, ...models.board, pieces.group)
+  const markers = createMarkers()
+  scene.add(sun, table, ...models.board, markers.group, pieces.group)
 
   const camera = new PerspectiveCamera(35, 1, 0.5, 80)
   const controls = new OrbitControls(camera, renderer.domElement)
@@ -58,6 +66,7 @@ export async function createBoardView(container: HTMLElement) {
   let running: { animation: Animation; startedAt: number | null; finish: () => void } | null = null
   let frameRequested = false
   let frames = 0
+  let upright: boolean | null = null
 
   function draw(now: number) {
     frameRequested = false
@@ -102,7 +111,7 @@ export async function createBoardView(container: HTMLElement) {
     const turn = side === BLACK ? Math.PI : 0
     controls.minAzimuthAngle = turn - MAX_TURN
     controls.maxAzimuthAngle = turn + MAX_TURN
-    camera.position.setFromSphericalCoords(1, TILT, turn)
+    camera.position.setFromSphericalCoords(1, upright ? UPRIGHT_TILT : TILT, turn)
     fitCamera()
     // The light comes from behind the opponent's left, so shadows fall toward the viewer.
     sun.position.set(-5, 9, -3).applyAxisAngle(new Vector3(0, 1, 0), turn)
@@ -110,10 +119,12 @@ export async function createBoardView(container: HTMLElement) {
 
   function boardFits() {
     return [-HALF_BOARD, HALF_BOARD].every((x) =>
-      [-HALF_BOARD, HALF_BOARD].every((z) => {
-        const corner = new Vector3(x, 0, z).project(camera)
-        return Math.max(Math.abs(corner.x), Math.abs(corner.y)) < FILL
-      }),
+      [-HALF_BOARD, HALF_BOARD].every((z) =>
+        [0, BOARD_BOTTOM].every((y) => {
+          const corner = new Vector3(x, y, z).project(camera)
+          return Math.max(Math.abs(corner.x), Math.abs(corner.y)) < FILL
+        }),
+      ),
     )
   }
 
@@ -123,7 +134,24 @@ export async function createBoardView(container: HTMLElement) {
     renderer.setSize(clientWidth, clientHeight)
     camera.aspect = clientWidth / clientHeight
     camera.updateProjectionMatrix()
-    resetCamera()
+    const turned = upright !== camera.aspect < 1
+    upright = camera.aspect < 1
+    // Text above or below the board may change its height; that must not undo the player's view.
+    if (turned) resetCamera()
+    else fitCamera()
+  }
+
+  /** The square under a point of the page. A tall king counts as its own square, not the one it hides. */
+  function squareUnder({ clientX, clientY }: MouseEvent): number | null {
+    const { left, top, width, height } = renderer.domElement.getBoundingClientRect()
+    const raycaster = new Raycaster()
+    const point = new Vector2(((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2)
+    raycaster.setFromCamera(point, camera)
+    let piece = raycaster.intersectObject(pieces.group)[0]?.object
+    while (piece && piece.parent !== pieces.group) piece = piece.parent!
+    const surface = raycaster.ray.intersectPlane(new Plane(new Vector3(0, 1, 0)), new Vector3())
+    const place = piece?.position ?? surface
+    return place && nearestSquare(place)
   }
 
   controls.addEventListener('change', fitCamera)
@@ -132,8 +160,23 @@ export async function createBoardView(container: HTMLElement) {
   container.append(renderer.domElement)
   resize()
 
+  const pressed = new Vector2()
+  renderer.domElement.addEventListener('pointerdown', ({ clientX, clientY }) => pressed.set(clientX, clientY))
+
   return {
     resetCamera,
+    /** Calls back with the square that was tapped or clicked, but not when the board was turned. */
+    onTap(callback: (square: number) => void) {
+      renderer.domElement.addEventListener('click', (event) => {
+        if (pressed.distanceTo(new Vector2(event.clientX, event.clientY)) > TAP_SLOP) return
+        const square = squareUnder(event)
+        if (square !== null) callback(square)
+      })
+    },
+    mark(marks: Marks) {
+      markers.show(marks)
+      requestDraw()
+    },
     /** Shows a position at once, seen from the given side. */
     show(position: Position, from: Side) {
       const turned = from !== side
@@ -146,9 +189,9 @@ export async function createBoardView(container: HTMLElement) {
       if (turned) resetCamera()
       requestDraw()
     },
-    /** Animates a move from `legalMoves` on the position now shown. Resolves when it has ended. */
-    play(position: Position, move: Move): Promise<void> {
-      const animation = pieces.animate(position, move)
+    /** Animates a legal move, or one jump of it, on the position now shown. Resolves when it has ended. */
+    play(position: Position, move: Move, onlyLeg?: number): Promise<void> {
+      const animation = pieces.animate(position, move, onlyLeg)
       const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
       return new Promise((resolve) => {
         running = { animation: reduced ? () => animation(Infinity) : animation, startedAt: null, finish: resolve }
@@ -159,3 +202,5 @@ export async function createBoardView(container: HTMLElement) {
     frameCount: () => frames,
   }
 }
+
+export type BoardView = Awaited<ReturnType<typeof createBoardView>>
