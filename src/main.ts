@@ -1,8 +1,11 @@
 import './ui/style.css'
 import type { Level } from './ai/levels.ts'
 import { BLACK, WHITE, startPosition } from './rules/board.ts'
+import { newGame } from './rules/game.ts'
 import { createBoardView } from './ui/board-view.ts'
 import { createGameScreen } from './ui/game.ts'
+import { loadMatch } from './ui/saved-match.ts'
+import type { Match } from './ui/saved-match.ts'
 
 const setup = document.querySelector<HTMLFormElement>('#setup')!
 const home = [document.querySelector<HTMLElement>('#title')!, setup]
@@ -24,10 +27,19 @@ function showHome() {
 }
 
 const game = createGameScreen(view, showHome)
+
+function play(match: Match) {
+  show('game')
+  game.start(match)
+}
+
 setup.addEventListener('change', () => view.show(startPosition(), chosenSide()))
 setup.addEventListener('submit', (event) => {
   event.preventDefault()
-  show('game')
-  game.start({ level: new FormData(setup).get('level') as Level, side: chosenSide() })
+  const level = new FormData(setup).get('level') as Level
+  play({ setup: { level, side: chosenSide() }, game: newGame(), moves: [] })
 })
-showHome()
+
+const unfinished = loadMatch()
+if (unfinished) play(unfinished)
+else showHome()
