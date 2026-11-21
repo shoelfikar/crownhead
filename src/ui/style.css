@@ -212,7 +212,7 @@ i {
 }
 
 button {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 48px;
   padding: 0 12px;
   border: 0;
@@ -266,6 +266,57 @@ dialog h2 {
 
 dialog .actions {
   padding: 24px 0 0;
+}
+
+#rules {
+  width: min(760px, 100vw - 32px);
+  max-height: calc(100dvh - 32px);
+  padding: 0 24px 24px;
+}
+
+#rules form {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 0;
+  background: var(--baize-deep);
+}
+
+#rules form h2 {
+  margin: 0;
+}
+
+#rules form button {
+  flex: none;
+  padding: 0 20px;
+}
+
+#rules ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 24px 32px;
+  margin: 8px 0 24px;
+  padding: 0;
+  list-style: none;
+}
+
+#rules li {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 16px;
+}
+
+#rules h3 {
+  margin: 0 0 4px;
+  font-size: 17px;
+  line-height: 1.25;
+}
+
+#rules svg {
+  display: block;
+  border-radius: 4px;
 }
 
 @media (min-width: 700px) and (min-aspect-ratio: 1) {
