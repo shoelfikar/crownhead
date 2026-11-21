@@ -23,7 +23,7 @@
           <label><input type="radio" name="side" value="white" checked /><span><i class="light"></i>White</span></label>
           <label><input type="radio" name="side" value="black" /><span><i class="dark"></i>Black</span></label>
         </fieldset>
-        <div class="actions"><button class="primary">Play the computer</button></div>
+        <div class="actions"><button type="button" class="open-rules">Rules</button><button class="primary">Play the computer</button></div>
       </form>
 
       <div id="game" hidden>
@@ -42,6 +42,7 @@
           <p class="tray"><span class="count"></span><span class="pieces" aria-hidden="true"></span></p>
         </section>
         <div class="actions" id="playing">
+          <button type="button" class="open-rules">Rules</button>
           <button type="button" id="reset-view">Reset view</button>
           <button type="button" id="resign">Resign</button>
         </div>
@@ -51,6 +52,18 @@
         </div>
       </div>
     </main>
+
+    <dialog id="rules" aria-labelledby="rules-title">
+      <form method="dialog">
+        <h2 id="rules-title">Rules</h2>
+        <button autofocus>Close</button>
+      </form>
+      <ul></ul>
+      <p>
+        A man that reaches the last row becomes a king and its turn ends. You win when your opponent has no move left. The
+        game is a draw when the same position comes up three times, or after 40 moves each without a capture or a man moving.
+      </p>
+    </dialog>
 
     <dialog id="confirm-resign" aria-labelledby="resign-title">
       <form method="dialog">
