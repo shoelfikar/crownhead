@@ -4,11 +4,13 @@ import { WHITE } from '../rules/board.ts'
 import type { Side } from '../rules/board.ts'
 import { newGame, outcome, playMove } from '../rules/game.ts'
 import type { Game } from '../rules/game.ts'
-import { legalPaths } from '../rules/moves.ts'
+import { isKing, legalPaths } from '../rules/moves.ts'
 import type { Move } from '../rules/moves.ts'
+import { squareName } from '../rules/notation.ts'
 import type { BoardView } from './board-view.ts'
 import { forgetMatch, saveMatch } from './saved-match.ts'
 import type { Match, Setup } from './saved-match.ts'
+import { createSquareButtons } from './square-buttons.ts'
 import { matchingMoves, nextSquares } from './selection.ts'
 import { endingTexts } from './texts.ts'
 import type { Ending } from './texts.ts'
@@ -31,6 +33,7 @@ export function createGameScreen(view: BoardView, leave: () => void) {
   let paths: Move[] = []
   let ending: Ending | null = null
   let animating = false
+  let focused: number | undefined
   let opponent: ReturnType<typeof createOpponent> | null = null
   /** Changes when a game starts or ends, so that whatever an earlier one still waits for is ignored. */
   let session = 0
@@ -46,8 +49,6 @@ export function createGameScreen(view: BoardView, leave: () => void) {
 
   function render(message?: string) {
     const { board, turn } = game.position
-    const playing = isPlayersTurn()
-    const lastMove = moves.at(-1)
     if (ending) {
       const loserHasPieces = board.some((piece) => piece * ending!.winner! < 0)
       const { title, explanation } = endingTexts(ending, setup.side, loserHasPieces)
@@ -69,12 +70,41 @@ export function createGameScreen(view: BoardView, leave: () => void) {
     }
     $('#playing').hidden = ending !== null
     $('#finished').hidden = ending === null
+    $('.turn .unseen').textContent = computersLastMove()
+    buttons.describe(describe)
+    mark()
+  }
+
+  function mark() {
+    const playing = isPlayersTurn()
+    const lastMove = moves.at(-1)
     view.mark({
       last: lastMove ? [lastMove.from, lastMove.to] : [],
       selected: playing ? chosen.at(-1) : undefined,
-      choices: playing && chosen.length <= 1 && mustCapture() ? [...new Set(paths.map(({ from }) => from))] : [],
+      choices: playing && chosen.length <= 1 && mustCapture() ? movable() : [],
       targets: playing && chosen.length > 0 ? nextSquares(paths, chosen) : [],
+      focused,
     })
+  }
+
+  const movable = () => [...new Set(paths.map(({ from }) => from))]
+
+  /** What a square button says. During a capture the piece is already on its latest landing square. */
+  function describe(square: number): string {
+    const at = chosen.at(-1)
+    const piece = square === at ? game.position.board[chosen[0]!]! : square === chosen[0] ? 0 : game.position.board[square]!
+    const name = piece === 0 ? 'empty' : `${piece * setup.side > 0 ? 'your' : 'computer’s'} ${isKing(piece) ? 'king' : 'man'}`
+    if (!isPlayersTurn()) return name
+    if (square === at) return `${name}, chosen`
+    if (at !== undefined && nextSquares(paths, chosen).includes(square)) return `${name}, can land here`
+    return chosen.length <= 1 && movable().includes(square) ? `${name}, can move` : name
+  }
+
+  function computersLastMove(): string {
+    const last = moves.at(-1)
+    if (!last || (moves.length % 2 === 1) !== (setup.side !== WHITE)) return ''
+    const captures = last.captured.length > 0 ? `, capturing ${last.captured.length}` : ''
+    return `The computer moved from ${squareName(last.from)} to ${squareName(last.to)}${captures}.`
   }
 
   function say(title: string, text: string) {
@@ -154,10 +184,18 @@ export function createGameScreen(view: BoardView, leave: () => void) {
     animating = false
     $('.opponent .detail').textContent = LEVEL_NAMES[setup.level]
     $('.you .detail').textContent = setup.side === WHITE ? 'White' : 'Black'
+    buttons.turnTo(setup.side)
     view.show(game.position, setup.side)
     nextTurn()
   }
 
+  const buttons = createSquareButtons($('#squares'), {
+    choose,
+    focus(square) {
+      focused = square
+      mark()
+    },
+  })
   view.onTap(choose)
   $('#reset-view').addEventListener('click', view.resetCamera)
   $('#again').addEventListener('click', () => start({ setup, game: newGame(), moves: [] }))

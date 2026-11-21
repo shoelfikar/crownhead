@@ -45,7 +45,7 @@ for (const [width, height] of [[375, 812], [375, 667], [812, 375], [1440, 900]] 
     const check = async () => {
       const board = (await page.locator('#board').boundingBox())!
       const boxes: { x: number; y: number; width: number; height: number }[] = []
-      for (const button of await page.locator('button:visible, fieldset label:visible, .player:visible, .turn:visible, h1:visible:not(.turn h1)').all()) {
+      for (const button of await page.locator('button:visible:not(.unseen button), fieldset label:visible, .player:visible, .turn:visible, h1:visible:not(.turn h1)').all()) {
         const box = (await button.boundingBox())!
         for (const other of boxes) {
           const beside = box.x >= other.x + other.width || other.x >= box.x + box.width
