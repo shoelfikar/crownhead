@@ -3,14 +3,65 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#1f5546" />
     <title>Checkers 3D</title>
   </head>
   <body>
     <main>
-      <h1>Checkers 3D</h1>
       <div id="board"></div>
-      <button id="reset-view" type="button">Reset view</button>
+
+      <h1 id="title">Checkers 3D</h1>
+      <form id="setup">
+        <fieldset>
+          <legend>Computer level</legend>
+          <label><input type="radio" name="level" value="easy" /><span>Easy</span></label>
+          <label><input type="radio" name="level" value="medium" checked /><span>Medium</span></label>
+          <label><input type="radio" name="level" value="hard" /><span>Hard</span></label>
+        </fieldset>
+        <fieldset>
+          <legend>Your pieces (White starts)</legend>
+          <label><input type="radio" name="side" value="white" checked /><span><i class="light"></i>White</span></label>
+          <label><input type="radio" name="side" value="black" /><span><i class="dark"></i>Black</span></label>
+        </fieldset>
+        <div class="actions"><button class="primary">Play the computer</button></div>
+      </form>
+
+      <div id="game" hidden>
+        <section class="player opponent" aria-label="Opponent">
+          <h2>Computer</h2>
+          <p class="detail"></p>
+          <p class="tray"><span class="count"></span><span class="pieces" aria-hidden="true"></span></p>
+        </section>
+        <section class="turn" role="status">
+          <h1></h1>
+          <p></p>
+        </section>
+        <section class="player you" aria-label="You">
+          <h2>You</h2>
+          <p class="detail"></p>
+          <p class="tray"><span class="count"></span><span class="pieces" aria-hidden="true"></span></p>
+        </section>
+        <div class="actions" id="playing">
+          <button type="button" id="reset-view">Reset view</button>
+          <button type="button" id="resign">Resign</button>
+        </div>
+        <div class="actions" id="finished" hidden>
+          <button type="button" class="primary" id="again">Play again</button>
+          <button type="button" id="change">Change level</button>
+        </div>
+      </div>
     </main>
+
+    <dialog id="confirm-resign" aria-labelledby="resign-title">
+      <form method="dialog">
+        <h2 id="resign-title">Resign this game?</h2>
+        <p>The computer wins, and the game ends.</p>
+        <div class="actions">
+          <button value="resign" class="primary">Resign</button>
+          <button value="stay" autofocus>Keep playing</button>
+        </div>
+      </form>
+    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
