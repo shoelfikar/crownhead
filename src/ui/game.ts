@@ -1,0 +1,177 @@
+import { createOpponent } from '../ai/opponent.ts'
+import type { Level } from '../ai/levels.ts'
+import { WHITE } from '../rules/board.ts'
+import type { Side } from '../rules/board.ts'
+import { newGame, outcome, playMove } from '../rules/game.ts'
+import type { Game } from '../rules/game.ts'
+import { legalPaths } from '../rules/moves.ts'
+import type { Move } from '../rules/moves.ts'
+import type { BoardView } from './board-view.ts'
+import { matchingMoves, nextSquares } from './selection.ts'
+import { endingTexts } from './texts.ts'
+import type { Ending } from './texts.ts'
+
+export type Setup = { readonly level: Level; readonly side: Side }
+
+const PIECES = 12
+/** Even a quick computer waits this long, so its move is not lost behind the player's own. */
+const SHORTEST_THINK_MS = 400
+const LEVEL_NAMES: Record<Level, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' }
+
+const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** The screen for a game against the computer. `leave` is called when the player wants other settings. */
+export function createGameScreen(view: BoardView, leave: () => void) {
+  let setup: Setup = { level: 'medium', side: WHITE }
+  let game: Game = newGame()
+  let lastMove: Move | null = null
+  /** Where the chosen piece stood, then every landing square picked so far. */
+  let chosen: number[] = []
+  let paths: Move[] = []
+  let ending: Ending | null = null
+  let animating = false
+  let opponent: ReturnType<typeof createOpponent> | null = null
+  /** Changes when a game starts or ends, so that whatever an earlier one still waits for is ignored. */
+  let session = 0
+
+  const isPlayersTurn = () => ending === null && !animating && game.position.turn === setup.side
+  const mustCapture = () => paths.some(({ captured }) => captured.length > 0)
+
+  function instruction(): string {
+    if (chosen.length > 1) return 'Keep capturing. Choose where to land.'
+    if (mustCapture()) return `You must capture. Choose ${chosen.length > 0 ? 'where to land' : 'a ringed piece'}.`
+    return chosen.length > 0 ? 'Choose where to move.' : 'Choose a piece to move.'
+  }
+
+  function render(message?: string) {
+    const { board, turn } = game.position
+    const playing = isPlayersTurn()
+    if (ending) {
+      const loserHasPieces = board.some((piece) => piece * ending!.winner! < 0)
+      const { title, explanation } = endingTexts(ending, setup.side, loserHasPieces)
+      say(title, explanation)
+    } else if (turn === setup.side) {
+      say('Your turn', message ?? instruction())
+    } else {
+      say('Computer’s turn', 'Thinking about its move.')
+    }
+    for (const [selector, side] of [['.you', setup.side], ['.opponent', -setup.side]] as const) {
+      const left = board.filter((piece) => piece * side > 0).length
+      const color = side === WHITE ? 'light' : 'dark'
+      $(`${selector} .count`).textContent = String(left)
+      $(`${selector} .pieces`).replaceChildren(
+        ...Array.from({ length: PIECES }, (_, i) =>
+          Object.assign(document.createElement('i'), { className: i < left ? color : 'gone' }),
+        ),
+      )
+    }
+    $('#playing').hidden = ending !== null
+    $('#finished').hidden = ending === null
+    view.mark({
+      last: lastMove ? [lastMove.from, lastMove.to] : [],
+      selected: playing ? chosen.at(-1) : undefined,
+      choices: playing && chosen.length <= 1 && mustCapture() ? [...new Set(paths.map(({ from }) => from))] : [],
+      targets: playing && chosen.length > 0 ? nextSquares(paths, chosen) : [],
+    })
+  }
+
+  function say(title: string, text: string) {
+    $('.turn h1').textContent = title
+    $('.turn p').textContent = text
+  }
+
+  function choose(square: number) {
+    if (!isPlayersTurn()) return
+    if (chosen.length > 0 && nextSquares(paths, chosen).includes(square)) return void step(square)
+    // A capture that has begun has to be finished with the same piece.
+    if (chosen.length > 1) return
+    const own = game.position.board[square]! * setup.side > 0
+    const canMove = paths.some(({ from }) => from === square)
+    chosen = canMove ? [square] : []
+    render(own && !canMove ? (mustCapture() ? 'You must capture with a ringed piece.' : 'That piece has no move.') : undefined)
+  }
+
+  async function step(square: number) {
+    const current = session
+    chosen.push(square)
+    const move = matchingMoves(paths, chosen)[0]!
+    const leg = chosen.length - 2
+    animating = true
+    render()
+    await view.play(game.position, move, leg)
+    if (current !== session) return
+    animating = false
+    if (leg === move.path.length - 1) finishMove(move)
+    else render()
+  }
+
+  function finishMove(move: Move) {
+    game = playMove(game, move)
+    lastMove = move
+    nextTurn()
+  }
+
+  function nextTurn() {
+    chosen = []
+    paths = legalPaths(game.position)
+    const result = outcome(game)
+    if (result) return end(result)
+    render()
+    if (game.position.turn !== setup.side) void computerMoves()
+  }
+
+  async function computerMoves() {
+    const current = session
+    try {
+      const [move] = await Promise.all([opponent!.chooseMove(game), wait(SHORTEST_THINK_MS)])
+      if (current !== session) return
+      await view.play(game.position, move)
+      if (current === session) finishMove(move)
+    } catch (error) {
+      console.error(error)
+      if (current === session) say('The computer stopped', 'Reload the page to continue.')
+    }
+  }
+
+  function end(result: Ending) {
+    session++
+    opponent?.close()
+    ending = result
+    animating = false
+    render()
+  }
+
+  function start(next: Setup) {
+    session++
+    opponent?.close()
+    setup = next
+    opponent = createOpponent(setup.level)
+    game = newGame()
+    lastMove = null
+    ending = null
+    animating = false
+    $('.opponent .detail').textContent = LEVEL_NAMES[setup.level]
+    $('.you .detail').textContent = setup.side === WHITE ? 'White' : 'Black'
+    view.show(game.position, setup.side)
+    nextTurn()
+  }
+
+  view.onTap(choose)
+  $('#reset-view').addEventListener('click', view.resetCamera)
+  $('#again').addEventListener('click', () => start(setup))
+  $('#change').addEventListener('click', leave)
+  const dialog = $<HTMLDialogElement>('#confirm-resign')
+  $('#resign').addEventListener('click', () => {
+    dialog.returnValue = ''
+    dialog.showModal()
+  })
+  dialog.addEventListener('close', () => {
+    // The computer may have ended the game while the question was open.
+    if (dialog.returnValue !== 'resign' || ending) return
+    end({ winner: -setup.side as Side, reason: 'resigned' })
+    $('#again').focus()
+  })
+
+  return { start }
+}
