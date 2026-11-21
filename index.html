@@ -8,7 +8,7 @@
   </head>
   <body>
     <main>
-      <div id="board"></div>
+      <div id="board" aria-hidden="true"></div>
 
       <h1 id="title">Checkers 3D</h1>
       <form id="setup">
@@ -32,9 +32,11 @@
           <p class="detail"></p>
           <p class="tray"><span class="count"></span><span class="pieces" aria-hidden="true"></span></p>
         </section>
+        <div id="squares" class="unseen" role="group" aria-label="Board. Use the arrow keys."></div>
         <section class="turn" role="status">
           <h1></h1>
           <p></p>
+          <span class="unseen"></span>
         </section>
         <section class="player you" aria-label="You">
           <h2>You</h2>
