@@ -7,11 +7,11 @@ import type { Game } from '../rules/game.ts'
 import { legalPaths } from '../rules/moves.ts'
 import type { Move } from '../rules/moves.ts'
 import type { BoardView } from './board-view.ts'
+import { forgetMatch, saveMatch } from './saved-match.ts'
+import type { Match, Setup } from './saved-match.ts'
 import { matchingMoves, nextSquares } from './selection.ts'
 import { endingTexts } from './texts.ts'
 import type { Ending } from './texts.ts'
-
-export type Setup = { readonly level: Level; readonly side: Side }
 
 const PIECES = 12
 /** Even a quick computer waits this long, so its move is not lost behind the player's own. */
@@ -25,7 +25,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 export function createGameScreen(view: BoardView, leave: () => void) {
   let setup: Setup = { level: 'medium', side: WHITE }
   let game: Game = newGame()
-  let lastMove: Move | null = null
+  let moves: readonly Move[] = []
   /** Where the chosen piece stood, then every landing square picked so far. */
   let chosen: number[] = []
   let paths: Move[] = []
@@ -47,6 +47,7 @@ export function createGameScreen(view: BoardView, leave: () => void) {
   function render(message?: string) {
     const { board, turn } = game.position
     const playing = isPlayersTurn()
+    const lastMove = moves.at(-1)
     if (ending) {
       const loserHasPieces = board.some((piece) => piece * ending!.winner! < 0)
       const { title, explanation } = endingTexts(ending, setup.side, loserHasPieces)
@@ -108,7 +109,7 @@ export function createGameScreen(view: BoardView, leave: () => void) {
 
   function finishMove(move: Move) {
     game = playMove(game, move)
-    lastMove = move
+    moves = [...moves, move]
     nextTurn()
   }
 
@@ -117,6 +118,7 @@ export function createGameScreen(view: BoardView, leave: () => void) {
     paths = legalPaths(game.position)
     const result = outcome(game)
     if (result) return end(result)
+    saveMatch({ setup, game, moves })
     render()
     if (game.position.turn !== setup.side) void computerMoves()
   }
@@ -137,18 +139,17 @@ export function createGameScreen(view: BoardView, leave: () => void) {
   function end(result: Ending) {
     session++
     opponent?.close()
+    forgetMatch()
     ending = result
     animating = false
     render()
   }
 
-  function start(next: Setup) {
+  function start(match: Match) {
     session++
     opponent?.close()
-    setup = next
+    ;({ setup, game, moves } = match)
     opponent = createOpponent(setup.level)
-    game = newGame()
-    lastMove = null
     ending = null
     animating = false
     $('.opponent .detail').textContent = LEVEL_NAMES[setup.level]
@@ -159,7 +160,7 @@ export function createGameScreen(view: BoardView, leave: () => void) {
 
   view.onTap(choose)
   $('#reset-view').addEventListener('click', view.resetCamera)
-  $('#again').addEventListener('click', () => start(setup))
+  $('#again').addEventListener('click', () => start({ setup, game: newGame(), moves: [] }))
   $('#change').addEventListener('click', leave)
   const dialog = $<HTMLDialogElement>('#confirm-resign')
   $('#resign').addEventListener('click', () => {
