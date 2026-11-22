@@ -133,6 +133,19 @@ fieldset :checked + span {
   color: var(--walnut);
 }
 
+#problem {
+  grid-area: board;
+  align-self: center;
+  justify-self: center;
+  max-width: 480px;
+  padding: 0 16px;
+}
+
+#problem h1 {
+  margin-bottom: 8px;
+  white-space: normal;
+}
+
 /* During a game */
 
 .player {
@@ -238,12 +251,17 @@ button:hover {
   background: #0008;
 }
 
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .primary {
   background: var(--brass);
   color: var(--walnut);
 }
 
-.primary:hover {
+.primary:hover:enabled {
   background: #ffd07a;
 }
 
