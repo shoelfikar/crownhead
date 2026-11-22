@@ -1,7 +1,5 @@
 import type { Side } from '../rules/board.ts'
-import type { Outcome } from '../rules/game.ts'
-
-export type Ending = Outcome | { readonly winner: Side; readonly reason: 'resigned' }
+import type { Ending } from '../rules/game.ts'
 
 /** What the player reads when a game is over. `loserHasPieces` tells the two ways to run out of moves apart. */
 export function endingTexts({ winner, reason }: Ending, side: Side, loserHasPieces: boolean) {
