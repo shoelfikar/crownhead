@@ -20,7 +20,7 @@ test('passes legal moves on and refuses everything else', async ({ baseURL }) =>
   black.move('b6-a5')
   const last = await white.until(({ moves }) => moves.length === 2)
   expect(last.moves).toEqual(['c3-d4', 'b6-a5'])
-  expect(black.state!.moves).toEqual(last.moves)
+  expect((await black.until(({ moves }) => moves.length === 2)).moves).toEqual(last.moves)
 })
 
 test('keeps strangers out', async ({ baseURL }) => {
@@ -132,6 +132,27 @@ test('continues after the server stops, and deletes abandoned rooms', async () =
     await stop()
     rmSync(folder, { recursive: true, force: true })
   }
+})
+
+test('matches everybody in the lobby exactly once', async ({ baseURL }) => {
+  const search = () => {
+    const socket = new WebSocket(`${baseURL!.replace('http', 'ws')}/api/lobby`)
+    const rooms: string[] = []
+    socket.addEventListener('message', ({ data }) => data !== 'pong' && rooms.push(JSON.parse(data).room))
+    return { socket, rooms, open: new Promise((resolve) => socket.addEventListener('open', resolve)) }
+  }
+  const quitter = search()
+  await quitter.open
+  quitter.socket.close()
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  const seekers = Array.from({ length: 6 }, search)
+  await expect.poll(() => seekers.every(({ rooms }) => rooms.length === 1)).toBe(true)
+  await new Promise((resolve) => setTimeout(resolve, 500))
+  expect(quitter.rooms).toEqual([])
+  const found = seekers.flatMap(({ rooms }) => rooms)
+  expect(found).toHaveLength(6)
+  expect(new Set(found).size).toBe(3)
+  await pair(baseURL!, found[0])
 })
 
 function nextMove(moves: readonly string[]): string {
