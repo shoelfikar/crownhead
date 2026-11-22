@@ -14,6 +14,8 @@ type Seat = { readonly token: string; awaySince: number | null }
 /** Everything about a room, in a form that can be stored. */
 export type Room = {
   createdAt: number
+  /** Whether both have been here together. Someone who shares a link is often in another app at first. */
+  started: boolean
   round: number
   seats: { white: Seat | null; black: Seat | null }
   moves: string[]
@@ -28,7 +30,7 @@ const other = (side: Side) => -side as Side
 const seatOf = (room: Room, side: Side) => room.seats[key(side)]
 
 export const createRoom = (now: number): Room => ({
-  createdAt: now, round: 0, seats: { white: null, black: null }, moves: [], ending: null, helped: [], again: [],
+  createdAt: now, started: false, round: 0, seats: { white: null, black: null }, moves: [], ending: null, helped: [], again: [],
 })
 
 export const sideOf = (room: Room, token: string): Side | null =>
@@ -36,6 +38,12 @@ export const sideOf = (room: Room, token: string): Side | null =>
 
 /** Gives a returning player their own seat, and a new one a free seat. Returns null when it is full. */
 export function join(room: Room, token: string, now: number, random: () => number): Side | null {
+  const side = sit(room, token, now, random)
+  room.started ||= SIDES.every((each) => isHere(room, each))
+  return side
+}
+
+function sit(room: Room, token: string, now: number, random: () => number): Side | null {
   const own = sideOf(room, token)
   if (own !== null) {
     const opponent = seatOf(room, other(own))
@@ -56,8 +64,7 @@ export function leave(room: Room, side: Side, now: number) {
 }
 
 const isHere = (room: Room, side: Side) => seatOf(room, side)?.awaySince === null
-const isFull = (room: Room) => SIDES.every((side) => seatOf(room, side) !== null)
-export const isRunning = (room: Room) => isFull(room) && room.ending === null
+export const isRunning = (room: Room) => room.started && room.ending === null
 export const turnOf = (room: Room) => (room.moves.length % 2 === 0 ? WHITE : BLACK)
 
 /** When the computer may start to play for a player, or null while there is no reason to. */
@@ -127,6 +134,7 @@ export function stateFor(room: Room, side: Side, now: number): RoomState {
   const { round, moves, ending, helped, again } = room
   let opponent: OpponentStatus = 'here'
   if (!seatOf(room, other(side))) opponent = 'expected'
+  else if (!room.started) opponent = 'coming'
   else if (!isHere(room, other(side))) opponent = isReplaced(room, other(side), now) ? 'replaced' : 'away'
   return { type: 'state', round, side, moves, ending, opponent, helped, again }
 }

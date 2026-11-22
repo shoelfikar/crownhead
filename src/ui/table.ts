@@ -1,5 +1,3 @@
-import { createOpponent } from '../ai/opponent.ts'
-import type { Level } from '../ai/levels.ts'
 import { WHITE } from '../rules/board.ts'
 import type { Side } from '../rules/board.ts'
 import { newGame, outcome, playMove } from '../rules/game.ts'
@@ -7,24 +5,46 @@ import type { Ending, Game } from '../rules/game.ts'
 import { isKing, legalPaths } from '../rules/moves.ts'
 import type { Move } from '../rules/moves.ts'
 import { squareName } from '../rules/notation.ts'
+import { findMove, moveText, replay } from '../rules/record.ts'
 import type { BoardView } from './board-view.ts'
-import { forgetMatch, saveMatch } from './saved-match.ts'
-import type { Match, Setup } from './saved-match.ts'
 import { createSquareButtons } from './square-buttons.ts'
 import { matchingMoves, nextSquares } from './selection.ts'
 import { endingTexts } from './texts.ts'
 
 const PIECES = 12
-/** Even a quick computer waits this long, so its move is not lost behind the player's own. */
-const SHORTEST_THINK_MS = 400
-const LEVEL_NAMES: Record<Level, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' }
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-/** The screen for a game against the computer. `leave` is called when the player wants other settings. */
-export function createGameScreen(view: BoardView, leave: () => void) {
-  let setup: Setup = { level: 'medium', side: WHITE }
+/** What differs between a game against the computer and one against a person. Read again at every change. */
+export type Mode = {
+  readonly side: Side
+  /** The heading for the opponent, and how a sentence about them begins. */
+  readonly name: 'Computer' | 'Opponent'
+  readonly subject: 'The computer' | 'Your opponent'
+  /** The button that leaves a finished game. */
+  readonly leaveText: string
+  /** Shown under the opponent's name. */
+  detail(): string
+  /** Shown while the opponent is to move. */
+  waiting(): string
+  /** Why nobody can move right now, if so. */
+  paused(): { title: string; text: string } | null
+  /** Added to the result. */
+  note(): string
+  /** Whether the player has asked for another game and waits for an answer. */
+  asked(): boolean
+  /** Called when a game begins, after every move, and at the end. */
+  changed(): void
+  resign(): void
+  again(): void
+  leave(): void
+}
+
+/** The screen on which every game is played. A mode decides who the opponent is. */
+export function createTable(view: BoardView) {
+  let mode: Mode
+  /** False while the board is only decoration, beside another screen. */
+  let active = false
   let game: Game = newGame()
   let moves: readonly Move[] = []
   /** Where the chosen piece stood, then every landing square picked so far. */
@@ -33,11 +53,12 @@ export function createGameScreen(view: BoardView, leave: () => void) {
   let ending: Ending | null = null
   let animating = false
   let focused: number | undefined
-  let opponent: ReturnType<typeof createOpponent> | null = null
+  /** What the server says about the game, until the board shows it. */
+  let known: { readonly texts: readonly string[]; readonly result: Ending | null } | null = null
   /** Changes when a game starts or ends, so that whatever an earlier one still waits for is ignored. */
   let session = 0
 
-  const isPlayersTurn = () => ending === null && !animating && game.position.turn === setup.side
+  const isPlayersTurn = () => active && ending === null && !animating && !mode.paused() && game.position.turn === mode.side
   const mustCapture = () => paths.some(({ captured }) => captured.length > 0)
 
   function instruction(): string {
@@ -48,16 +69,19 @@ export function createGameScreen(view: BoardView, leave: () => void) {
 
   function render(message?: string) {
     const { board, turn } = game.position
+    const paused = mode.paused()
     if (ending) {
       const loserHasPieces = board.some((piece) => piece * ending!.winner! < 0)
-      const { title, explanation } = endingTexts(ending, setup.side, loserHasPieces)
-      say(title, explanation)
-    } else if (turn === setup.side) {
+      const { title, explanation } = endingTexts(ending, mode.side, loserHasPieces, mode.subject)
+      say(title, `${explanation} ${mode.note()}`.trim())
+    } else if (paused) {
+      say(paused.title, paused.text)
+    } else if (turn === mode.side) {
       say('Your turn', message ?? instruction())
     } else {
-      say('Computer’s turn', 'Thinking about its move.')
+      say(`${mode.name}’s turn`, mode.waiting())
     }
-    for (const [selector, side] of [['.you', setup.side], ['.opponent', -setup.side]] as const) {
+    for (const [selector, side] of [['.you', mode.side], ['.opponent', -mode.side]] as const) {
       const left = board.filter((piece) => piece * side > 0).length
       const color = side === WHITE ? 'light' : 'dark'
       $(`${selector} .count`).textContent = String(left)
@@ -67,9 +91,12 @@ export function createGameScreen(view: BoardView, leave: () => void) {
         ),
       )
     }
+    $('.opponent .detail').textContent = mode.detail()
+    $<HTMLButtonElement>('#resign').disabled = paused !== null
+    $<HTMLButtonElement>('#again').disabled = mode.asked()
     $('#playing').hidden = ending !== null
     $('#finished').hidden = ending === null
-    $('.turn .unseen').textContent = computersLastMove()
+    $('.turn .unseen').textContent = opponentsLastMove()
     buttons.describe(describe)
     mark()
   }
@@ -92,18 +119,18 @@ export function createGameScreen(view: BoardView, leave: () => void) {
   function describe(square: number): string {
     const at = chosen.at(-1)
     const piece = square === at ? game.position.board[chosen[0]!]! : square === chosen[0] ? 0 : game.position.board[square]!
-    const name = piece === 0 ? 'empty' : `${piece * setup.side > 0 ? 'your' : 'computer’s'} ${isKing(piece) ? 'king' : 'man'}`
+    const name = piece === 0 ? 'empty' : `${piece * mode.side > 0 ? 'your' : `${mode.name.toLowerCase()}’s`} ${isKing(piece) ? 'king' : 'man'}`
     if (!isPlayersTurn()) return name
     if (square === at) return `${name}, chosen`
     if (at !== undefined && nextSquares(paths, chosen).includes(square)) return `${name}, can land here`
     return chosen.length <= 1 && movable().includes(square) ? `${name}, can move` : name
   }
 
-  function computersLastMove(): string {
+  function opponentsLastMove(): string {
     const last = moves.at(-1)
-    if (!last || (moves.length % 2 === 1) !== (setup.side !== WHITE)) return ''
+    if (!last || (moves.length % 2 === 1) !== (mode.side !== WHITE)) return ''
     const captures = last.captured.length > 0 ? `, capturing ${last.captured.length}` : ''
-    return `The computer moved from ${squareName(last.from)} to ${squareName(last.to)}${captures}.`
+    return `${mode.subject} moved from ${squareName(last.from)} to ${squareName(last.to)}${captures}.`
   }
 
   function say(title: string, text: string) {
@@ -116,7 +143,7 @@ export function createGameScreen(view: BoardView, leave: () => void) {
     if (chosen.length > 0 && nextSquares(paths, chosen).includes(square)) return void step(square)
     // A capture that has begun has to be finished with the same piece.
     if (chosen.length > 1) return
-    const own = game.position.board[square]! * setup.side > 0
+    const own = game.position.board[square]! * mode.side > 0
     const canMove = paths.some(({ from }) => from === square)
     chosen = canMove ? [square] : []
     render(own && !canMove ? (mustCapture() ? 'You must capture with a ringed piece.' : 'That piece has no move.') : undefined)
@@ -134,6 +161,7 @@ export function createGameScreen(view: BoardView, leave: () => void) {
     animating = false
     if (leg === move.path.length - 1) finishMove(move)
     else render()
+    void catchUp()
   }
 
   function finishMove(move: Move) {
@@ -147,45 +175,79 @@ export function createGameScreen(view: BoardView, leave: () => void) {
     paths = legalPaths(game.position)
     const result = outcome(game)
     if (result) return end(result)
-    saveMatch({ setup, game, moves })
     render()
-    if (game.position.turn !== setup.side) void computerMoves()
+    mode.changed()
   }
 
-  async function computerMoves() {
+  /** Shows a move that the player did not make on this board. */
+  async function play(move: Move) {
     const current = session
-    try {
-      const [move] = await Promise.all([opponent!.chooseMove(game), wait(SHORTEST_THINK_MS)])
-      if (current !== session) return
-      await view.play(game.position, move)
-      if (current === session) finishMove(move)
-    } catch (error) {
-      console.error(error)
-      if (current === session) say('The computer stopped', 'Reload the page to continue.')
+    animating = true
+    await view.play(game.position, move)
+    if (current !== session) return
+    animating = false
+    finishMove(move)
+  }
+
+  /** Brings the board to where the server says it is. A move of the player's own may still be on its way there. */
+  function follow(texts: readonly string[], result: Ending | null) {
+    if (ending) return render()
+    known = { texts, result }
+    void catchUp()
+  }
+
+  async function catchUp() {
+    while (known && !animating && !ending) {
+      const { texts, result } = known
+      const agrees = moves.every((move, i) => i >= texts.length || moveText(move) === texts[i])
+      const missing = texts.length - moves.length
+      if (!agrees || missing > 2 || (missing > 0 && chosen.length > 1)) {
+        ;({ game, moves } = replay(texts)!)
+        view.show(game.position, mode.side)
+        nextTurn()
+      } else if (missing > 0) {
+        await play(findMove(game, texts[moves.length]!)!)
+      } else {
+        known = null
+        if (result) end(result)
+        else render()
+      }
     }
   }
 
   function end(result: Ending) {
     session++
-    opponent?.close()
-    forgetMatch()
+    known = null
     ending = result
     animating = false
     render()
+    mode.changed()
+    if (dialog.returnValue === 'resign') $('#again').focus()
   }
 
-  function start(match: Match) {
+  function begin(newMode: Mode, start: { readonly game: Game; readonly moves: readonly Move[] }) {
     session++
-    opponent?.close()
-    ;({ setup, game, moves } = match)
-    opponent = createOpponent(setup.level)
+    mode = newMode
+    active = true
+    ;({ game, moves } = start)
+    known = null
     ending = null
     animating = false
-    $('.opponent .detail').textContent = LEVEL_NAMES[setup.level]
-    $('.you .detail').textContent = setup.side === WHITE ? 'White' : 'Black'
-    buttons.turnTo(setup.side)
-    view.show(game.position, setup.side)
+    dialog.returnValue = ''
+    $('.opponent h2').textContent = mode.name
+    $('.you .detail').textContent = mode.side === WHITE ? 'White' : 'Black'
+    $('#change').textContent = mode.leaveText
+    $('#confirm-resign p').textContent = `${mode.subject} wins, and the game ends.`
+    buttons.turnTo(mode.side)
+    view.show(game.position, mode.side)
     nextTurn()
+  }
+
+  /** Stops whatever is still moving, before another screen is shown. */
+  function clear() {
+    session++
+    active = false
+    known = null
   }
 
   const buttons = createSquareButtons($('#squares'), {
@@ -197,19 +259,30 @@ export function createGameScreen(view: BoardView, leave: () => void) {
   })
   view.onTap(choose)
   $('#reset-view').addEventListener('click', view.resetCamera)
-  $('#again').addEventListener('click', () => start({ setup, game: newGame(), moves: [] }))
-  $('#change').addEventListener('click', leave)
+  $('#again').addEventListener('click', () => mode.again())
+  $('#change').addEventListener('click', () => mode.leave())
   const dialog = $<HTMLDialogElement>('#confirm-resign')
   $('#resign').addEventListener('click', () => {
     dialog.returnValue = ''
     dialog.showModal()
   })
   dialog.addEventListener('close', () => {
-    // The computer may have ended the game while the question was open.
-    if (dialog.returnValue !== 'resign' || ending) return
-    end({ winner: -setup.side as Side, reason: 'resigned' })
-    $('#again').focus()
+    // The opponent may have ended the game while the question was open.
+    if (dialog.returnValue === 'resign' && !ending) mode.resign()
   })
 
-  return { start }
+  return {
+    begin,
+    play,
+    follow,
+    end,
+    clear,
+    refresh: () => render(),
+    stop: say,
+    get current() {
+      return { game, moves, ending }
+    },
+  }
 }
+
+export type Table = ReturnType<typeof createTable>

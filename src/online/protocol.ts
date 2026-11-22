@@ -14,6 +14,8 @@ export type ClientMessage =
 export type OpponentStatus =
   /** Nobody has opened the link yet. */
   | 'expected'
+  /** They have a seat, but the two of you have not been here together yet. The game has not begun. */
+  | 'coming'
   | 'here'
   /** Gone for a moment. The computer has not stepped in yet. */
   | 'away'

@@ -25,7 +25,8 @@ for (const [steps, level] of ['Easy', 'Medium', 'Hard'].entries()) {
     test.setTimeout(100_000)
     await page.goto('/')
     await expect(page.locator('#board canvas')).toBeVisible()
-    await page.keyboard.press('Tab')
+    // Past the two buttons for online games.
+    await press(page, 'Tab', 3)
     // Medium is chosen at first.
     await page.keyboard.press(['ArrowLeft', 'Shift', 'ArrowRight'][steps]!)
     await page.keyboard.press('Enter')
