@@ -20,6 +20,9 @@ export type Outcome =
   | { readonly winner: Side; readonly reason: 'no-moves' }
   | { readonly winner: null; readonly reason: 'repetition' | 'forty-moves' }
 
+/** An outcome by the rules, or a player giving up. */
+export type Ending = Outcome | { readonly winner: Side; readonly reason: 'resigned' }
+
 export function newGame(position: Position = startPosition()): Game {
   return { position, recent: [formatPosition(position)] }
 }

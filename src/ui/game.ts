@@ -3,7 +3,7 @@ import type { Level } from '../ai/levels.ts'
 import { WHITE } from '../rules/board.ts'
 import type { Side } from '../rules/board.ts'
 import { newGame, outcome, playMove } from '../rules/game.ts'
-import type { Game } from '../rules/game.ts'
+import type { Ending, Game } from '../rules/game.ts'
 import { isKing, legalPaths } from '../rules/moves.ts'
 import type { Move } from '../rules/moves.ts'
 import { squareName } from '../rules/notation.ts'
@@ -13,7 +13,6 @@ import type { Match, Setup } from './saved-match.ts'
 import { createSquareButtons } from './square-buttons.ts'
 import { matchingMoves, nextSquares } from './selection.ts'
 import { endingTexts } from './texts.ts'
-import type { Ending } from './texts.ts'
 
 const PIECES = 12
 /** Even a quick computer waits this long, so its move is not lost behind the player's own. */
