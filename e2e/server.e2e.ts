@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test'
 import { CLOSED, randomHex } from '../src/online/protocol.ts'
 import { legalPaths } from '../src/rules/moves.ts'
 import { moveText, replay } from '../src/rules/record.ts'
-import { Client, pair } from './client.ts'
+import { Client, otherAddress, pair } from './client.ts'
 
 const LONG = 45_000
 
@@ -21,6 +21,15 @@ test('passes legal moves on and refuses everything else', async ({ baseURL }) =>
   const last = await white.until(({ moves }) => moves.length === 2)
   expect(last.moves).toEqual(['c3-d4', 'b6-a5'])
   expect((await black.until(({ moves }) => moves.length === 2)).moves).toEqual(last.moves)
+})
+
+test('stops one address from opening room after room', async ({ baseURL }) => {
+  const headers = otherAddress()
+  const open = () => fetch(`${baseURL}/api/rooms`, { method: 'POST', headers })
+  const codes = []
+  for (let i = 0; i < 21; i++) codes.push((await open()).status)
+  expect(codes).toEqual([...Array(20).fill(201), 429])
+  expect((await fetch(`${baseURL}/api/lobby`, { headers })).status).toBe(429)
 })
 
 test('keeps strangers out', async ({ baseURL }) => {
@@ -136,7 +145,9 @@ test('continues after the server stops, and deletes abandoned rooms', async () =
 
 test('matches everybody in the lobby exactly once', async ({ baseURL }) => {
   const search = () => {
-    const socket = new WebSocket(`${baseURL!.replace('http', 'ws')}/api/lobby`)
+    const socket = new WebSocket(`${baseURL!.replace('http', 'ws')}/api/lobby`, {
+      headers: otherAddress(),
+    } as unknown as string[])
     const rooms: string[] = []
     socket.addEventListener('message', ({ data }) => data !== 'pong' && rooms.push(JSON.parse(data).room))
     return { socket, rooms, open: new Promise((resolve) => socket.addEventListener('open', resolve)) }

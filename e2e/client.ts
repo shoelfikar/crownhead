@@ -58,8 +58,14 @@ export class Client {
   }
 }
 
+/**
+ * Makes the local server take each player for someone on another network, because one address may
+ * open only so many rooms. Cloudflare itself does not let a visitor choose this header.
+ */
+export const otherAddress = () => ({ 'CF-Connecting-IP': `test-${randomHex(8)}` })
+
 export async function createRoom(origin: string): Promise<string> {
-  const response = await fetch(`${origin}/api/rooms`, { method: 'POST' })
+  const response = await fetch(`${origin}/api/rooms`, { method: 'POST', headers: otherAddress() })
   return ((await response.json()) as { room: string }).room
 }
 

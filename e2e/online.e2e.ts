@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Browser, Page } from '@playwright/test'
+import { otherAddress } from './client.ts'
 import type { RoomState } from '../src/online/protocol.ts'
 import { WHITE } from '../src/rules/board.ts'
 import { outcome } from '../src/rules/game.ts'
@@ -12,7 +13,7 @@ const heard = new WeakMap<Page, RoomState>()
 
 /** Someone in a browser of their own. */
 async function person(browser: Browser, address = '/'): Promise<Page> {
-  const page = await (await browser.newContext()).newPage()
+  const page = await (await browser.newContext({ extraHTTPHeaders: otherAddress() })).newPage()
   page.on('websocket', (socket) =>
     socket.on('framereceived', ({ payload }) => {
       const message = String(payload)

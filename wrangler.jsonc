@@ -13,6 +13,8 @@
     ]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom", "Lobby"] }],
+  // Opening rooms and searching use up the daily limits, so one address may do it only this often.
+  "ratelimits": [{ "name": "OPENINGS", "namespace_id": "1001", "simple": { "limit": 20, "period": 60 } }],
   // An empty room is deleted after a day.
   "vars": { "DELETE_AFTER_MS": 86400000 }
 }
