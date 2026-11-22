@@ -160,6 +160,10 @@ export async function createBoardView(container: HTMLElement) {
   container.append(renderer.domElement)
   resize()
 
+  // Phones take the graphics memory back from pages in the background. The game itself is saved,
+  // so starting over is the simplest way to get every texture back.
+  renderer.domElement.addEventListener('webglcontextrestored', () => location.reload())
+
   const pressed = new Vector2()
   renderer.domElement.addEventListener('pointerdown', ({ clientX, clientY }) => pressed.set(clientX, clientY))
 

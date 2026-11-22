@@ -34,6 +34,7 @@ test('forgets a finished game', async ({ page }) => {
   await startGame(page, 'Easy', 'White')
   await page.getByRole('button', { name: 'Resign' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Resign' }).click()
+  await expect(page.getByRole('status')).toContainText('You lost')
   await page.reload()
   await expect(page.getByRole('button', { name: 'Play the computer' })).toBeVisible()
 })

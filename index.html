@@ -23,8 +23,13 @@
           <label><input type="radio" name="side" value="white" checked /><span><i class="light"></i>White</span></label>
           <label><input type="radio" name="side" value="black" /><span><i class="dark"></i>Black</span></label>
         </fieldset>
-        <div class="actions"><button type="button" class="open-rules">Rules</button><button class="primary">Play the computer</button></div>
+        <div class="actions"><button type="button" class="open-rules">Rules</button><button class="primary" id="play" disabled>Loading the board</button></div>
       </form>
+
+      <section id="problem" role="alert" hidden>
+        <h1></h1>
+        <p></p>
+      </section>
 
       <div id="game" hidden>
         <section class="player opponent" aria-label="Opponent">
