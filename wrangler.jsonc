@@ -8,10 +8,11 @@
   "assets": { "directory": "dist", "run_worker_first": ["/api/*"] },
   "durable_objects": {
     "bindings": [
-      { "name": "ROOMS", "class_name": "GameRoom" }
+      { "name": "ROOMS", "class_name": "GameRoom" },
+      { "name": "LOBBY", "class_name": "Lobby" }
     ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom", "Lobby"] }],
   // An empty room is deleted after a day.
   "vars": { "DELETE_AFTER_MS": 86400000 }
 }
