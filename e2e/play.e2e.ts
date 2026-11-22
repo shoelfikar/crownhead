@@ -46,6 +46,8 @@ for (const [width, height] of [[375, 812], [375, 667], [812, 375], [1440, 900]] 
       const board = (await page.locator('#board').boundingBox())!
       const boxes: { x: number; y: number; width: number; height: number }[] = []
       for (const button of await page.locator('button:visible:not(.unseen button), fieldset label:visible, .player:visible, .turn:visible, h1:visible:not(.turn h1)').all()) {
+        // The name of the game is out of sight on a phone on its side.
+        if (await button.evaluate((element) => getComputedStyle(element).clipPath !== 'none')) continue
         const box = (await button.boundingBox())!
         for (const other of boxes) {
           const beside = box.x >= other.x + other.width || other.x >= box.x + box.width

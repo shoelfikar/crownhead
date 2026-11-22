@@ -51,6 +51,18 @@ test('does not start before both players are there', () => {
   expect(rooms.resign(room, WHITE, 0)).toBe(false)
 })
 
+test('waits for the one who shared the link, however long they are in another app', () => {
+  const room = rooms.createRoom(0)
+  rooms.join(room, A, 0, () => 0)
+  rooms.leave(room, WHITE, 1000)
+  rooms.join(room, B, 60_000, () => 0)
+  expect(rooms.stateFor(room, BLACK, 90_000).opponent).toBe('coming')
+  expect(rooms.helpIfNeeded(room, 90_000, computer)).toBe(false)
+  rooms.join(room, A, 100_000, () => 0)
+  expect(rooms.stateFor(room, BLACK, 100_000).opponent).toBe('here')
+  expect(play(room, WHITE, 'c3-d4')).toBe(true)
+})
+
 test('lets the computer step in after 15 seconds, and only while the player is gone', () => {
   const room = fullRoom()
   play(room, WHITE, 'c3-d4')
