@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#1f5546" />
+    <meta name="description" content="Play 3D checkers against the computer, a friend or a stranger. Free, without an account." />
+    <link rel="icon" href="/src/ui/icon.svg" type="image/svg+xml" />
+    <title>Checkers 3D</title>
+  </head>
+  <body>
+    <main>
+      <div id="board" aria-hidden="true"></div>
+
+      <h1 id="title">Checkers 3D</h1>
+      <form id="setup">
+        <section class="online" aria-labelledby="online-title">
+          <h2 id="online-title">Play a person</h2>
+          <button type="button" id="find" disabled>Find opponent</button>
+          <button type="button" id="invite" disabled>Invite a friend</button>
+        </section>
+        <fieldset>
+          <legend>Computer level</legend>
+          <label><input type="radio" name="level" value="easy" /><span>Easy</span></label>
+          <label><input type="radio" name="level" value="medium" checked /><span>Medium</span></label>
+          <label><input type="radio" name="level" value="hard" /><span>Hard</span></label>
+        </fieldset>
+        <fieldset>
+          <legend>Your pieces (White starts)</legend>
+          <label><input type="radio" name="side" value="white" checked /><span><i class="light"></i>White</span></label>
+          <label><input type="radio" name="side" value="black" /><span><i class="dark"></i>Black</span></label>
+        </fieldset>
+        <div class="actions"><button type="button" class="open-rules">Rules</button><button class="primary" id="play" disabled>Loading the board</button></div>
+      </form>
+
+      <section id="waiting" hidden>
+        <div role="status">
+          <h2></h2>
+          <p></p>
+        </div>
+        <label id="invitation">Link<input id="link" readonly /></label>
+        <div class="actions">
+          <button type="button" id="cancel">Cancel</button>
+          <button type="button" id="also-invite" class="primary" hidden>Invite a friend</button>
+          <button type="button" id="share" class="primary" hidden>Copy link</button>
+        </div>
+      </section>
+
+      <section id="problem" role="alert" hidden>
+        <h1></h1>
+        <p></p>
+        <button type="button" class="primary" hidden>Back to the start</button>
+      </section>
+
+      <div id="game" hidden>
+        <section class="player opponent" aria-label="Opponent">
+          <h2>Computer</h2>
+          <p class="detail"></p>
+          <p class="tray"><span class="count"></span><span class="pieces" aria-hidden="true"></span></p>
+        </section>
+        <div id="squares" class="unseen" role="group" aria-label="Board. Use the arrow keys."></div>
+        <section class="turn" role="status">
+          <h1></h1>
+          <p></p>
+          <span class="unseen"></span>
+        </section>
+        <section class="player you" aria-label="You">
+          <h2>You</h2>
+          <p class="detail"></p>
+          <p class="tray"><span class="count"></span><span class="pieces" aria-hidden="true"></span></p>
+        </section>
+        <div class="actions" id="playing">
+          <button type="button" class="open-rules">Rules</button>
+          <button type="button" id="reset-view">Reset view</button>
+          <button type="button" id="resign">Resign</button>
+        </div>
+        <div class="actions" id="finished" hidden>
+          <button type="button" class="primary" id="again">Play again</button>
+          <button type="button" id="change">Change level</button>
+        </div>
+      </div>
+    </main>
+
+    <dialog id="rules" aria-labelledby="rules-title">
+      <form method="dialog">
+        <h2 id="rules-title">Rules</h2>
+        <button autofocus>Close</button>
+      </form>
+      <ul></ul>
+      <p>
+        A man that reaches the last row becomes a king and its turn ends. You win when your opponent has no move left. The
+        game is a draw when the same position comes up three times, or after 40 moves each without a capture or a man moving.
+      </p>
+    </dialog>
+
+    <dialog id="confirm-resign" aria-labelledby="resign-title">
+      <form method="dialog">
+        <h2 id="resign-title">Resign this game?</h2>
+        <p></p>
+        <div class="actions">
+          <button value="resign" class="primary">Resign</button>
+          <button value="stay" autofocus>Keep playing</button>
+        </div>
+      </form>
+    </dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
