@@ -7,7 +7,7 @@ stranger who is looking for a game too. No account needed.
 
 ## Run it
 
-You need [Node.js](https://nodejs.org) 24 or newer.
+You need [Node.js](https://nodejs.org). It is developed and tested with version 26.
 
 ```bash
 npm install
