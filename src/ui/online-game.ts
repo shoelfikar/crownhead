@@ -252,7 +252,7 @@ export function createOnline(view: BoardView, table: Table, goHome: () => void) 
   async function share() {
     const input = $<HTMLInputElement>('#link')
     const button = $('#share')
-    if (navigator.share) return navigator.share({ title: 'Checkers 3D', url: input.value }).catch(() => {})
+    if (navigator.share) return navigator.share({ title: 'Crownhead: 3D checkers', url: input.value }).catch(() => {})
     input.select()
     // The modern way only exists on secure pages. The old one is the fallback for the others.
     const copied = await navigator.clipboard?.writeText(input.value).then(() => true, () => false)
