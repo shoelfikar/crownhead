@@ -3,6 +3,8 @@ import { CLOSED } from './protocol.ts'
 const HEARTBEAT_MS = 5_000
 /** After this long without an answer the line is dead, even if the browser has not noticed. */
 const SILENT_MS = 12_000
+/** A connection that takes longer to open is stuck. Shorter than the page waits before it gives up. */
+const OPENING_MS = 4_000
 const LONGEST_RETRY_MS = 5_000
 
 type Handlers = {
@@ -59,7 +61,7 @@ export function connect(path: string, handlers: Handlers): Connection {
 
   const beat = setInterval(() => {
     if (!socket) return
-    if (Date.now() - heard > SILENT_MS) drop()
+    if (Date.now() - heard > (socket.readyState === WebSocket.CONNECTING ? OPENING_MS : SILENT_MS)) drop()
     else if (socket.readyState === WebSocket.OPEN) socket.send('ping')
   }, HEARTBEAT_MS)
   const wentOffline = () => socket && drop()
