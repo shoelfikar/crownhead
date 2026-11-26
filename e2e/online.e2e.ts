@@ -225,6 +225,23 @@ test('says so when the server does not work, and still plays against the compute
   await expect(heading(page)).toHaveText('Your turn')
 })
 
+test('tries again when a connection never opens', async ({ page }) => {
+  await page.addInitScript(() => {
+    const Real = WebSocket
+    let first = true
+    // Nobody answers at this address, not even with an error.
+    const stuck = (url: string | URL) => (first ? ((first = false), 'ws://10.255.255.1/') : url)
+    window.WebSocket = class extends Real {
+      constructor(url: string | URL) {
+        super(stuck(url))
+      }
+    }
+  })
+  await page.goto('/')
+  await button(page, 'Invite a friend').click()
+  await expect(page.getByLabel('Link')).toBeVisible({ timeout: 8_000 })
+})
+
 test('stops searching when the server cannot be reached', async ({ page, context }) => {
   await page.goto('/')
   await expect(button(page, 'Find opponent')).toBeEnabled()
