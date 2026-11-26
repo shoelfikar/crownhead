@@ -3,6 +3,8 @@
 Checkers on a wooden 3D board, in the browser. Play the computer at three levels, a friend through a link, or a
 stranger who is looking for a game too. No account needed.
 
+**Play it: [crownhead.shoel-dev.workers.dev](https://crownhead.shoel-dev.workers.dev)**
+
 The crownhead is the last row of the board, where a man becomes a king.
 
 ![A game against the computer](.github/preview.jpg)
