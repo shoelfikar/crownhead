@@ -57,6 +57,8 @@ export function createTable(view: BoardView) {
   let known: { readonly texts: readonly string[]; readonly result: Ending | null } | null = null
   /** Changes when a game starts or ends, so that whatever an earlier one still waits for is ignored. */
   let session = 0
+  /** Whether the player saw the game going on. A game that was already over when it opened is not celebrated again. */
+  let witnessed = false
 
   const isPlayersTurn = () => active && ending === null && !animating && !mode.paused() && game.position.turn === mode.side
   const mustCapture = () => paths.some(({ captured }) => captured.length > 0)
@@ -221,12 +223,14 @@ export function createTable(view: BoardView) {
     ending = result
     animating = false
     render()
+    if (witnessed && result.winner) view.finish(result.winner === mode.side)
     mode.changed()
     if (dialog.returnValue === 'resign') $('#again').focus()
   }
 
-  function begin(newMode: Mode, start: { readonly game: Game; readonly moves: readonly Move[] }) {
+  function begin(newMode: Mode, start: { readonly game: Game; readonly moves: readonly Move[]; readonly ending?: Ending | null }) {
     session++
+    witnessed = !(start.ending ?? outcome(start.game))
     mode = newMode
     active = true
     ;({ game, moves } = start)

@@ -236,7 +236,7 @@ export function createOnline(view: BoardView, table: Table, goHome: () => void) 
         again: () => send?.({ type: 'again', round }),
         leave,
       },
-      replay(now.moves)!,
+      { ...replay(now.moves)!, ending: now.ending },
     )
     table.follow(now.moves, now.ending)
   }
