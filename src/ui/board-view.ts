@@ -12,6 +12,7 @@ import { createMarkers } from './markers.ts'
 import type { Marks } from './markers.ts'
 import { createPieces, nearestSquare } from './pieces.ts'
 import type { Animation } from './pieces.ts'
+import type { Sound } from './sound.ts'
 
 const HALF_BOARD = 4.66
 const BOARD_BOTTOM = -0.42
@@ -28,7 +29,7 @@ const FILL = 0.96
 const TAP_SLOP = 8
 
 /** Draws the board into a container and keeps it fitted. Draws a frame only when something changed. */
-export async function createBoardView(container: HTMLElement) {
+export async function createBoardView(container: HTMLElement, sound: Sound) {
   const renderer = new WebGLRenderer({ antialias: true, alpha: true })
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
   renderer.shadowMap.enabled = true
@@ -203,6 +204,7 @@ export async function createBoardView(container: HTMLElement) {
     show(position: Position, from: Side) {
       const turned = from !== side
       // A move still being animated belongs to the old position.
+      if (running) sound.hush()
       running?.finish()
       running = null
       side = from
@@ -232,9 +234,16 @@ export async function createBoardView(container: HTMLElement) {
     },
     /** Animates a legal move, or one jump of it, on the position now shown. Resolves when it has ended. */
     play(position: Position, move: Move, onlyLeg?: number): Promise<void> {
-      const animation = pieces.animate(position, move, onlyLeg)
+      const moving = pieces.animate(position, move, onlyLeg)
+      const reduced = reducesMotion()
+      let heard = false
+      const animation: Animation = (elapsed) => {
+        if (!heard) sound.land(reduced ? [0] : moving.landings, moving.jumps)
+        heard = true
+        return moving(reduced ? Infinity : elapsed)
+      }
       return new Promise((resolve) => {
-        running = { animation: reducesMotion() ? () => animation(Infinity) : animation, startedAt: null, finish: resolve }
+        running = { animation, startedAt: null, finish: resolve }
         requestDraw()
       })
     },

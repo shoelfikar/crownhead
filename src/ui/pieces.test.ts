@@ -77,6 +77,24 @@ test('plays a capture one jump at a time', () => {
   expect(seen(pieces.group)).toEqual(applyMove(position, move).board)
 })
 
+test('tells when the piece touches the board, once for every jump', () => {
+  const pieces = create()
+  const position = parsePosition('W:Wa1:Bb2,d4,h6')
+  const move = legalMoves(position)[0]!
+  for (const onlyLeg of [undefined, 0, 1]) {
+    pieces.show(position)
+    const piece = pieces.group.children.find(({ position: at }) => at.distanceTo(squareCenter(move.from)) < 1e-6)!
+    const step = pieces.animate(position, move, onlyLeg)
+    const squares = onlyLeg === undefined ? move.path : [move.path[onlyLeg]!]
+    expect(step.landings).toHaveLength(squares.length)
+    expect(step.jumps).toBe(true)
+    step.landings.forEach((time, i) => {
+      step(time)
+      expect(piece.position.distanceTo(squareCenter(squares[i]!))).toBeLessThan(1e-6)
+    })
+  }
+})
+
 test('finds the square nearest to a tap, also from a light square', () => {
   for (let square = 0; square < SQUARES; square++) {
     const center = squareCenter(square)
