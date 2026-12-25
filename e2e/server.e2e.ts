@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,7 +5,8 @@ import { expect, test } from '@playwright/test'
 import { CLOSED, randomHex } from '../src/online/protocol.ts'
 import { legalPaths } from '../src/rules/moves.ts'
 import { moveText, replay } from '../src/rules/record.ts'
-import { Client, otherAddress, pair } from './client.ts'
+import { Client, createRoom, otherAddress, pair } from './client.ts'
+import { startServer } from './local-server.ts'
 
 const LONG = 45_000
 
@@ -30,6 +30,16 @@ test('stops one address from opening room after room', async ({ baseURL }) => {
   for (let i = 0; i < 21; i++) codes.push((await open()).status)
   expect(codes).toEqual([...Array(20).fill(201), 429])
   expect((await fetch(`${baseURL}/api/lobby`, { headers })).status).toBe(429)
+})
+
+test('opens a room only with a timer it knows', async ({ baseURL }) => {
+  const open = (query: string) => fetch(`${baseURL}/api/rooms${query}`, { method: 'POST', headers: otherAddress() })
+  const codes = await Promise.all(['', '?timer=30', '?timer=', '?timer=5', '?timer=30.0', '?timer=x'].map(async (query) => (await open(query)).status))
+  expect(codes).toEqual([201, 201, 400, 400, 400, 400])
+  const [free, timed] = [await pair(baseURL!), await pair(baseURL!, await createRoom(baseURL!, '?timer=30'))]
+  expect(free.white.state).toMatchObject({ timer: null, left: null })
+  expect(timed.white.state!.timer).toBe(30_000)
+  expect(timed.white.state!.left).toBeGreaterThan(28_000)
 })
 
 test('keeps strangers out', async ({ baseURL }) => {
@@ -106,22 +116,7 @@ test('continues after the server stops, and deletes abandoned rooms', async () =
   test.setTimeout(LONG)
   const folder = mkdtempSync(join(tmpdir(), 'checkers-'))
   const origin = 'http://127.0.0.1:4274'
-  const start = async () => {
-    const child = spawn(
-      'node_modules/.bin/wrangler',
-      ['dev', '--port', '4274', '--inspector-port', '0', '--persist-to', folder, '--var', 'DELETE_AFTER_MS:4000'],
-      { stdio: 'ignore', detached: true },
-    )
-    for (let i = 0; !(await fetch(origin).catch(() => null)); i++) {
-      if (i > 60) throw new Error('The server did not start')
-      await new Promise((resolve) => setTimeout(resolve, 250))
-    }
-    return async () => {
-      const gone = new Promise((resolve) => child.once('exit', resolve))
-      process.kill(-child.pid!, 'SIGKILL')
-      await gone
-    }
-  }
+  const start = () => startServer(4274, folder, 'DELETE_AFTER_MS:4000', 'TURN_MS:4000')
   let stop = await start()
   try {
     const { room, white, black } = await pair(origin)
@@ -137,6 +132,22 @@ test('continues after the server stops, and deletes abandoned rooms', async () =
     second.leave()
     await new Promise((resolve) => setTimeout(resolve, 6000))
     expect(await new Client(origin, room, white.token).closed).toBe(CLOSED.missing)
+
+    // The clock survives a stop too: one random move for one turn, no more and no less.
+    const timed = await pair(origin, await createRoom(origin, '?timer=30'))
+    expect(timed.white.state).toMatchObject({ timer: 4000, late: null })
+    await stop()
+    stop = await start()
+    const players = [timed.white, timed.black].map(({ token }) => new Client(origin, timed.room, token))
+    const { left } = await players[0]!.until(({ opponent }) => opponent === 'here')
+    const began = Date.now()
+    expect(left).toBeGreaterThan(0)
+    const state = await players[0]!.until(({ moves }) => moves.length > 0, 8000)
+    expect(state).toMatchObject({ late: 0, helped: [] })
+    expect(state.moves).toHaveLength(1)
+    expect(Date.now() - began).toBeGreaterThanOrEqual(left! + 900)
+    await new Promise((resolve) => setTimeout(resolve, 3000))
+    expect(players[1]!.state!.moves).toHaveLength(1)
   } finally {
     await stop()
     rmSync(folder, { recursive: true, force: true })

@@ -12,6 +12,8 @@ import { matchingMoves, nextSquares } from './selection.ts'
 import { endingTexts } from './texts.ts'
 
 const PIECES = 12
+/** From here on the clock stands out, and is read aloud once. */
+const HURRY_SECONDS = 10
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!
 
@@ -29,6 +31,10 @@ export type Mode = {
   waiting(): string
   /** Why nobody can move right now, if so. */
   paused(): { title: string; text: string } | null
+  /** What is left of the turn that is going on, in milliseconds, or null without a timer. */
+  clock(): { readonly side: Side; readonly left: number } | null
+  /** What there is to say about the latest moves. */
+  news(): string
   /** Added to the result. */
   note(): string
   /** Whether the player has asked for another game and waits for an answer. */
@@ -59,6 +65,7 @@ export function createTable(view: BoardView) {
   let session = 0
   /** Whether the player saw the game going on. A game that was already over when it opened is not celebrated again. */
   let witnessed = false
+  let ticking: ReturnType<typeof setTimeout> | undefined
 
   const isPlayersTurn = () => active && ending === null && !animating && !mode.paused() && game.position.turn === mode.side
   const mustCapture = () => paths.some(({ captured }) => captured.length > 0)
@@ -75,13 +82,14 @@ export function createTable(view: BoardView) {
     if (ending) {
       const loserHasPieces = board.some((piece) => piece * ending!.winner! < 0)
       const { title, explanation } = endingTexts(ending, mode.side, loserHasPieces, mode.subject, quietLimit(game.position))
-      say(title, `${explanation} ${mode.note()}`.trim())
+      say(title, [explanation, mode.news(), mode.note()].filter(Boolean).join(' '))
     } else if (paused) {
       say(paused.title, paused.text)
     } else if (turn === mode.side) {
-      say('Your turn', message ?? instruction())
+      say('Your turn', message ?? (chosen.length > 0 ? instruction() : `${mode.news()} ${instruction()}`.trim()))
     } else {
-      say(`${mode.name}’s turn`, mode.waiting())
+      // Short enough to leave room for the clock.
+      say(mode.name === 'Computer' ? 'Computer’s turn' : 'Their turn', `${mode.news()} ${mode.waiting()}`.trim())
     }
     for (const [selector, side] of [['.you', mode.side], ['.opponent', -mode.side]] as const) {
       const left = board.filter((piece) => piece * side > 0).length
@@ -101,6 +109,22 @@ export function createTable(view: BoardView) {
     $('.turn .unseen').textContent = opponentsLastMove()
     buttons.describe(describe)
     mark()
+    tick()
+  }
+
+  /** Shows the time that is left, and comes back when the number changes. */
+  function tick() {
+    clearTimeout(ticking)
+    const running = active && !ending ? mode.clock() : null
+    const seconds = Math.ceil((running?.left ?? Infinity) / 1000)
+    const clock = $('#clock')
+    clock.hidden = running === null
+    clock.textContent = running && `0:${String(seconds).padStart(2, '0')}`
+    clock.classList.toggle('low', seconds <= HURRY_SECONDS)
+    const hurry = running?.side === mode.side && seconds <= HURRY_SECONDS ? `${HURRY_SECONDS} seconds left.` : ''
+    // Set only when it changes, or it would be read aloud every second.
+    if ($('#hurry').textContent !== hurry) $('#hurry').textContent = hurry
+    if (running && running.left > 0) ticking = setTimeout(tick, running.left % 1000 || 1000)
   }
 
   function mark() {
@@ -164,6 +188,24 @@ export function createTable(view: BoardView) {
     if (leg === move.path.length - 1) finishMove(move)
     else render()
     void catchUp()
+  }
+
+  /**
+   * Moves for a player whose time is up: any legal move, or any way to finish the capture they began.
+   * Returns false while a piece is still moving.
+   */
+  function moveAtRandom(): boolean {
+    if (!isPlayersTurn()) return false
+    const options = chosen.length > 1 ? matchingMoves(paths, chosen) : paths
+    const { from, path } = options[Math.floor(Math.random() * options.length)]!
+    if (chosen.length <= 1) chosen = [from]
+    void walk(path.slice(chosen.length - 1))
+    return true
+  }
+
+  async function walk(squares: readonly number[]) {
+    const current = session
+    for (const square of squares) if (current === session) await step(square)
   }
 
   function finishMove(move: Move) {
@@ -252,6 +294,7 @@ export function createTable(view: BoardView) {
     session++
     active = false
     known = null
+    clearTimeout(ticking)
   }
 
   const buttons = createSquareButtons($('#squares'), {
@@ -278,6 +321,7 @@ export function createTable(view: BoardView) {
   return {
     begin,
     play,
+    moveAtRandom,
     follow,
     end,
     clear,

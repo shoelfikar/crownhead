@@ -64,8 +64,8 @@ export class Client {
  */
 export const otherAddress = () => ({ 'CF-Connecting-IP': `test-${randomHex(8)}` })
 
-export async function createRoom(origin: string): Promise<string> {
-  const response = await fetch(`${origin}/api/rooms`, { method: 'POST', headers: otherAddress() })
+export async function createRoom(origin: string, query = ''): Promise<string> {
+  const response = await fetch(`${origin}/api/rooms${query}`, { method: 'POST', headers: otherAddress() })
   return ((await response.json()) as { room: string }).room
 }
 
