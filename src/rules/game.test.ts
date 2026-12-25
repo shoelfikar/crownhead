@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { BLACK, WHITE } from './board.ts'
-import { newGame, outcome, playMove } from './game.ts'
+import { newGame, outcome, playMove, quietLimit } from './game.ts'
 import type { Game } from './game.ts'
 import { legalMoves } from './moves.ts'
 import { parsePosition, squareName } from './notation.ts'
@@ -55,8 +55,22 @@ function shuffle(game: Game, plies: number): Game {
   return game
 }
 
-test('forty moves each without progress is a draw, and not one move sooner', () => {
-  const almost = shuffle(from('W:WKa1:BKh2'), 79)
+test.each([
+  ['three kings against one', 'W:WKa1,Kc1,Ke1:BKh2', 40],
+  ['a man still on the board', 'W:WKa1,h4:BKh2', 40],
+  ['two kings against one', 'W:WKa1,Kc1:BKh2', 15],
+  ['one king against two', 'W:WKa1:BKh2,Kh4', 15],
+  ['two kings each', 'W:WKa1,Kc1:BKh8,Kf8', 15],
+  ['one king each', 'W:WKa1:BKh2', 15],
+])('with %s, the draw comes after exactly so many moves each without progress', (_, text, limit) => {
+  const almost = shuffle(from(text), limit * 2 - 1)
+  expect(quietLimit(almost.position)).toBe(limit)
   expect(outcome(almost)).toBeNull()
   expect(outcome(shuffle(almost, 1))).toEqual({ winner: null, reason: 'forty-moves' })
+})
+
+test('counts afresh when a capture leaves only a few kings', () => {
+  const after = play(from('W:WKa1,Kg1:BKe3,Kb8,Kd8'), 'g1-d4')
+  expect(after.recent).toHaveLength(1)
+  expect(outcome(after)).toBeNull()
 })

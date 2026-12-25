@@ -1,6 +1,6 @@
 import { WHITE } from '../rules/board.ts'
 import type { Side } from '../rules/board.ts'
-import { newGame, outcome, playMove } from '../rules/game.ts'
+import { newGame, outcome, playMove, quietLimit } from '../rules/game.ts'
 import type { Ending, Game } from '../rules/game.ts'
 import { isKing, legalPaths } from '../rules/moves.ts'
 import type { Move } from '../rules/moves.ts'
@@ -72,7 +72,7 @@ export function createTable(view: BoardView) {
     const paused = mode.paused()
     if (ending) {
       const loserHasPieces = board.some((piece) => piece * ending!.winner! < 0)
-      const { title, explanation } = endingTexts(ending, mode.side, loserHasPieces, mode.subject)
+      const { title, explanation } = endingTexts(ending, mode.side, loserHasPieces, mode.subject, quietLimit(game.position))
       say(title, `${explanation} ${mode.note()}`.trim())
     } else if (paused) {
       say(paused.title, paused.text)

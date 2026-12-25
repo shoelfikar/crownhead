@@ -93,5 +93,34 @@ export function playedPastDraw(seed: number): string[] {
   }
 }
 
+/** A game that comes down to two kings against one, which then make this many quiet moves without repeating three times. */
+export function twoKingsAgainstOne(seed: number, plies: number): string[] {
+  const random = seededRandom(seed)
+  const pieces = (game: Game) => game.position.board.filter((piece) => piece !== 0)
+  for (;;) {
+    let game = newGame()
+    const moves: string[] = []
+    const play = (move: Move) => {
+      game = playMove(game, move)
+      moves.push(moveText(move))
+    }
+    while (!outcome(game) && (pieces(game).length > 3 || !pieces(game).every(isKing))) {
+      const options = legalMoves(game.position)
+      play(options[Math.floor(random() * options.length)]!)
+    }
+    const start = moves.length - (game.recent.length - 1)
+    while (pieces(game).length === 3 && moves.length < start + plies) {
+      const quiet = legalMoves(game.position).find((move) => {
+        const next = playMove(game, move)
+        const seen = next.recent.filter((text) => text === next.recent.at(-1)).length
+        return seen < 3 && legalMoves(next.position)[0]?.captured.length === 0
+      })
+      if (!quiet) break
+      play(quiet)
+    }
+    if (moves.length === start + plies) return moves
+  }
+}
+
 /** Share of points won, where a draw is half a point. */
 export const points = ({ wins, draws, losses }: Score) => (wins + draws / 2) / (wins + draws + losses)

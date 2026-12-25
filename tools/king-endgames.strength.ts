@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { WHITE } from '../src/rules/board.ts'
 import type { Position } from '../src/rules/board.ts'
+import { quietLimit } from '../src/rules/game.ts'
 import { isKing, legalMoves } from '../src/rules/moves.ts'
 import { solveEndgames } from './endgames.ts'
 
@@ -23,6 +24,8 @@ test('knows how long a win can take with only kings left', () => {
   for (const position of kings.positions) {
     if (position.turn !== WHITE || legalMoves(position)[0]?.captured.length !== 0) continue
     const { result, plies } = kings.solve(position)
+    // A forced win must fit in the limit, whoever has to move first.
+    if (result !== 0) expect(plies).toBeLessThanOrEqual(quietLimit(position) * 2)
     const seen = (longest[material(position)] ??= { win: 0, loss: 0 })
     if (result === 1) seen.win = Math.max(seen.win, plies)
     if (result === -1) seen.loss = Math.max(seen.loss, plies)

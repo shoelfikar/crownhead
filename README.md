@@ -32,7 +32,7 @@ The rules are a mix of their own, not an official variant.
 - Captured pieces leave the board after the chain. Until then they block the way.
 - A man that reaches the last row becomes a king, and its turn ends.
 - You lose when you cannot move. The same position three times, or 40 moves each without a capture or a man moving,
-  is a draw.
+  is a draw. With only one or two kings each on the board, 15 such moves are enough.
 
 ## How it works
 

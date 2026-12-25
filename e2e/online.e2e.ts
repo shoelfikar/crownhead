@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Browser, Page } from '@playwright/test'
-import { otherAddress } from './client.ts'
+import { twoKingsAgainstOne } from '../tools/arena.ts'
+import { otherAddress, pair } from './client.ts'
 import type { RoomState } from '../src/online/protocol.ts'
 import { WHITE } from '../src/rules/board.ts'
 import { outcome } from '../src/rules/game.ts'
@@ -223,6 +224,35 @@ test('says so when the server does not work, and still plays against the compute
   await button(page, 'Back to the start').click()
   await button(page, 'Play the computer').click()
   await expect(heading(page)).toHaveText('Your turn')
+})
+
+test('calls two kings against one a draw after 15 moves each, on both pages', async ({ browser, baseURL }) => {
+  const moves = twoKingsAgainstOne(1, 30)
+  const last = moves.pop()!.split('-')
+  const { room, white, black } = await pair(baseURL!)
+  for (const [i, move] of moves.entries()) {
+    const player = i % 2 === 0 ? white : black
+    await player.until((state) => state.moves.length === i)
+    player.move(move)
+  }
+  await white.until((state) => state.moves.length === moves.length)
+  // Two browsers take over the seats.
+  const pages: Page[] = []
+  for (const { token } of [white, black]) {
+    const page = await person(browser)
+    await page.evaluate((text) => localStorage.setItem('checkers-token', text!), token)
+    await page.goto(`/?room=${room}`)
+    pages.push(page)
+  }
+  for (const page of pages) await expect(heading(page)).toHaveText(/turn/)
+  await compareBoards(...pages)
+  const mover = pages[moves.length % 2]!
+  for (const square of last) await mover.getByRole('button', { name: new RegExp(`^${square},`) }).dispatchEvent('click')
+  for (const page of pages) {
+    await expect(heading(page)).toHaveText('Draw')
+    await expect(page.locator('.turn p')).toContainText('15 moves each without progress.')
+  }
+  await compareBoards(...pages)
 })
 
 test('copies the link', async ({ browser }) => {
