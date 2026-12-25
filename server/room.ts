@@ -40,6 +40,8 @@ export const sideOf = (room: Room, token: string): Side | null =>
 export function join(room: Room, token: string, now: number, random: () => number): Side | null {
   const side = sit(room, token, now, random)
   room.started ||= SIDES.every((each) => isHere(room, each))
+  // The rules may have changed since the last move, and by now call this game a draw.
+  if (isRunning(room)) room.ending = outcome(gameOf(room))
   return side
 }
 

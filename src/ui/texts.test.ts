@@ -17,6 +17,8 @@ test('explains every ending in its own words', () => {
   expect(texts[0]!.explanation).toBe('The computer has no pieces left.')
   expect(texts[1]!.explanation).toBe('You have no pieces left.')
   expect(texts[2]!.explanation).toBe('The computer has no moves left.')
+  expect(texts[4]!.explanation).toBe('40 moves each without progress.')
+  expect(endingTexts({ winner: null, reason: 'forty-moves' }, WHITE, true, 'The computer', 15).explanation).toBe('15 moves each without progress.')
   expect(new Set(texts.map(({ explanation }) => explanation)).size).toBe(texts.length)
 })
 

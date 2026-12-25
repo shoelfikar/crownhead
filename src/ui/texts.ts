@@ -2,13 +2,19 @@ import type { Side } from '../rules/board.ts'
 import type { Ending } from '../rules/game.ts'
 
 /** What the player reads when a game is over. `loserHasPieces` tells the two ways to run out of moves apart. */
-export function endingTexts({ winner, reason }: Ending, side: Side, loserHasPieces: boolean, opponent = 'The computer') {
+export function endingTexts(
+  { winner, reason }: Ending,
+  side: Side,
+  loserHasPieces: boolean,
+  opponent = 'The computer',
+  quietMoves = 40,
+) {
   const title = winner === null ? 'Draw' : winner === side ? 'You won' : 'You lost'
   const loser = winner === side ? `${opponent} has` : 'You have'
   const explanations = {
     'no-moves': `${loser} no ${loserHasPieces ? 'moves' : 'pieces'} left.`,
     repetition: 'The same position came up three times.',
-    'forty-moves': '40 moves each without progress.',
+    'forty-moves': `${quietMoves} moves each without progress.`,
     resigned: `${winner === side ? opponent : 'You'} resigned.`,
   }
   return { title, explanation: explanations[reason] }

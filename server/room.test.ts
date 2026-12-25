@@ -4,7 +4,7 @@ import { BLACK, WHITE } from '../src/rules/board.ts'
 import type { Side } from '../src/rules/board.ts'
 import { legalPaths } from '../src/rules/moves.ts'
 import { moveText, replay } from '../src/rules/record.ts'
-import { seededRandom } from '../tools/arena.ts'
+import { playedPastDraw, seededRandom } from '../tools/arena.ts'
 import * as rooms from './room.ts'
 
 const computer = createComputer('medium', seededRandom(1))
@@ -123,4 +123,17 @@ test('plays whole games with the computer in both seats, always as the rules all
     }
     expect(replay(room.moves)).not.toBeNull()
   }
+})
+
+test('ends a stored game that the rules by now call a draw, as soon as someone returns', () => {
+  const room = fullRoom()
+  rooms.leave(room, WHITE, 0)
+  rooms.leave(room, BLACK, 0)
+  room.moves = playedPastDraw(1)
+  expect(rooms.join(room, A, 1, () => 0)).toBe(WHITE)
+  expect(room.ending?.winner).toBeNull()
+  // Both can go on to another game.
+  rooms.join(room, B, 2, () => 0)
+  expect(rooms.playAgain(room, WHITE, 0) && rooms.playAgain(room, BLACK, 0)).toBe(true)
+  expect(rooms.isRunning(room)).toBe(true)
 })
