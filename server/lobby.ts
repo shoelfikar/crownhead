@@ -22,7 +22,7 @@ export class Lobby extends DurableObject<Env> {
       // Marked before anything is awaited, so that nobody can be matched twice.
       for (const socket of pair) socket.serializeAttachment({ at: Date.now(), matched: true })
       const room = randomHex(12)
-      await this.env.ROOMS.getByName(room).create()
+      await this.env.ROOMS.getByName(room).create(true)
       for (const socket of pair) {
         socket.send(JSON.stringify({ type: 'matched', room }))
         socket.close(1000, 'Matched')

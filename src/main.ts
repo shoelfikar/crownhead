@@ -53,7 +53,8 @@ setup.addEventListener('change', () => view.turnTo(chosenSide()))
 setup.addEventListener('submit', (event) => {
   event.preventDefault()
   const level = new FormData(setup).get('level') as Level
-  play({ setup: { level, side: chosenSide() }, game: newGame(), moves: [] })
+  const timer = document.querySelector<HTMLInputElement>('#timer')!.checked
+  play({ setup: { level, side: chosenSide(), ...(timer && { timer }) }, game: newGame(), moves: [] })
 })
 
 document.querySelector('#find')!.addEventListener('click', online.find)

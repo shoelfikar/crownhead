@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { BLACK, WHITE } from '../rules/board.ts'
 import { newGame, outcome } from '../rules/game.ts'
 import { parsePosition } from '../rules/notation.ts'
-import { endingTexts, helpedText } from './texts.ts'
+import { endingTexts, helpedText, lateText } from './texts.ts'
 
 test('explains every ending in its own words', () => {
   const texts = [
@@ -30,4 +30,12 @@ test('names the opponent of an online game, and says for whom the computer playe
     'The computer played some moves for your opponent.',
     'The computer played some moves for both of you.',
   ])
+})
+
+test('explains a random move to both players, for as long as it matters', () => {
+  const [own, theirs] = ['Your time ran out, so your last move was random.', 'Their time ran out, so that move was random.']
+  // White was late with the third move of the game, which is number 2.
+  expect([2, 3, 4, 5].map((count) => lateText(2, count, WHITE))).toEqual(['', own, own, ''])
+  expect([2, 3, 4, 5].map((count) => lateText(2, count, BLACK))).toEqual(['', theirs, '', ''])
+  expect(lateText(null, 0, WHITE)).toBe('')
 })

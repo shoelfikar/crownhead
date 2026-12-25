@@ -33,6 +33,8 @@ The rules are a mix of their own, not an official variant.
 - A man that reaches the last row becomes a king, and its turn ends.
 - You lose when you cannot move. The same position three times, or 40 moves each without a capture or a man moving,
   is a draw. With only one or two kings each on the board, 15 such moves are enough.
+- With the timer on, a turn lasts 30 seconds. When time runs out, a random legal move is played for that player. Games
+  against a random opponent always have the timer.
 
 ## How it works
 
@@ -46,7 +48,7 @@ The rules are a mix of their own, not an official variant.
 | `tools/` | Matches between computer players, an endgame solver, and the Blender script that makes the board and pieces. |
 
 The server alone decides what is on an online board; the page only sends moves. When a player is gone for 15 seconds,
-the medium computer plays for them until they return. An empty room is deleted after a day.
+the medium computer plays for them until they return. The server also keeps the time. An empty room is deleted after a day.
 
 ## Tests
 

@@ -31,6 +31,12 @@ export type RoomState = {
   readonly moves: readonly string[]
   readonly ending: Ending | null
   readonly opponent: OpponentStatus
+  /** How many milliseconds a turn may take, or null without a limit. */
+  readonly timer: number | null
+  /** How many of them are left. Not a time of day, because the clock of a phone can be wrong. */
+  readonly left: number | null
+  /** Which move, counted from 0, was the latest that was played at random because time ran out. */
+  readonly late: number | null
   /** The sides for which the computer made a move in this game. */
   readonly helped: readonly Side[]
   /** The sides that want to play again. */

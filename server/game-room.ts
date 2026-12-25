@@ -28,9 +28,9 @@ export class GameRoom extends DurableObject<Env> {
     ctx.setWebSocketAutoResponse(HEARTBEAT)
   }
 
-  async create() {
+  async create(timed: boolean) {
     const now = Date.now()
-    await this.ctx.storage.put('room', rooms.createRoom(now))
+    await this.ctx.storage.put('room', rooms.createRoom(now, timed ? Number(this.env.TURN_MS) : null))
     await this.ctx.storage.setAlarm(now + this.deleteAfter)
   }
 
@@ -56,13 +56,15 @@ export class GameRoom extends DurableObject<Env> {
 
     const side = rooms.sideOf(room, tokenOf(socket) ?? '')
     if (side === null) return socket.close(CLOSED.invalid, 'Join first')
+    // The alarm may come a little later than a message that was sent too late.
+    const late = rooms.playIfLate(room, now, Math.random)
     const done =
       message.type === 'move'
-        ? rooms.move(room, side, message)
+        ? rooms.move(room, side, message, now)
         : message.type === 'resign'
           ? rooms.resign(room, side, message.round)
-          : rooms.playAgain(room, side, message.round)
-    if (done) await this.changed(room, now)
+          : rooms.playAgain(room, side, message.round, now)
+    if (done || late) await this.changed(room, now)
     // Show what the board really looks like to a browser that got it wrong.
     else this.send(socket, room, side, now)
   }
@@ -124,6 +126,7 @@ export class GameRoom extends DurableObject<Env> {
 
   /** Stores the room, tells everyone, and plans the next look at it. */
   private async changed(room: Room, now: number) {
+    rooms.playIfLate(room, now, Math.random)
     rooms.helpIfNeeded(room, now, this.computer)
     if (JSON.stringify(room) !== this.stored) await this.ctx.storage.put('room', room)
     for (const socket of this.ctx.getWebSockets().filter(isOpen)) {
@@ -141,12 +144,13 @@ export class GameRoom extends DurableObject<Env> {
     if (empty !== null) return empty + this.deleteAfter
     if (!rooms.isRunning(room)) return now + this.deleteAfter
     const replacements = ([WHITE, BLACK] as const).flatMap((side) => rooms.replacedAt(room, side) ?? []).filter((time) => time > now)
+    const late = rooms.lateAt(room) ?? Infinity
     const heartbeats = this.ctx
       .getWebSockets()
       .filter(isOpen)
       .map((socket) => lastHeard(this.ctx, socket) + SILENT_MS)
       .map((time) => (time > now ? time : now + ANSWER_MS))
-    return Math.min(...replacements, ...heartbeats, now + this.deleteAfter)
+    return Math.min(late, ...replacements, ...heartbeats, now + this.deleteAfter)
   }
 
   private send(socket: WebSocket, room: Room, side: Side, now: number) {
