@@ -1,7 +1,6 @@
 import type { Level } from '../ai/levels.ts'
 import { BLACK, WHITE } from '../rules/board.ts'
 import type { Side } from '../rules/board.ts'
-import { outcome } from '../rules/game.ts'
 import type { Game } from '../rules/game.ts'
 import type { Move } from '../rules/moves.ts'
 import { moveText, replay } from '../rules/record.ts'
@@ -14,7 +13,7 @@ const LEVELS: readonly unknown[] = ['easy', 'medium', 'hard'] satisfies Level[]
 
 export const formatMatch = ({ setup, moves }: Match) => JSON.stringify({ ...setup, moves: moves.map(moveText) })
 
-/** Replays every move by the rules. Returns null when the text is damaged or the game is over. */
+/** Replays every move by the rules. Returns null when the text is damaged. */
 export function parseMatch(text: string): Match | null {
   let data: Partial<Record<string, unknown>> | null
   try {
@@ -25,7 +24,7 @@ export function parseMatch(text: string): Match | null {
   const { level, side, moves: names } = data ?? {}
   if (!LEVELS.includes(level) || (side !== WHITE && side !== BLACK) || !Array.isArray(names)) return null
   const played = replay(names)
-  if (!played || outcome(played.game)) return null
+  if (!played) return null
   return { setup: { level: level as Level, side: side as Side }, ...played }
 }
 

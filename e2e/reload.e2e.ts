@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { playedPastDraw } from '../tools/arena.ts'
 import { startGame, tap } from './board.ts'
 
 test('returns to the same game after a reload', async ({ page }) => {
@@ -37,4 +38,19 @@ test('forgets a finished game', async ({ page }) => {
   await expect(page.getByRole('status')).toContainText('You lost')
   await page.reload()
   await expect(page.getByRole('button', { name: 'Play the computer' })).toBeVisible()
+})
+
+test('shows the draw when a saved game is over by the rules of today', async ({ page }) => {
+  const errors: Error[] = []
+  page.on('pageerror', (error) => errors.push(error))
+  const match = JSON.stringify({ level: 'easy', side: 1, moves: playedPastDraw(1) })
+  await page.addInitScript((text) => {
+    if (!sessionStorage.getItem('placed')) localStorage.setItem('checkers-match', text)
+    sessionStorage.setItem('placed', 'yes')
+  }, match)
+  await page.goto('/')
+  await expect(page.locator('.turn h1')).toHaveText('Draw')
+  await page.getByRole('button', { name: 'Play again' }).click()
+  await expect(page.locator('.turn h1')).toHaveText('Your turn')
+  expect(errors).toEqual([])
 })
