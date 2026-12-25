@@ -225,6 +225,30 @@ test('says so when the server does not work, and still plays against the compute
   await expect(heading(page)).toHaveText('Your turn')
 })
 
+test('copies the link', async ({ browser }) => {
+  const page = await person(browser)
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await button(page, 'Invite a friend').click()
+  const link = await linkOf(page)
+  await button(page, 'Copy').click()
+  await expect(button(page, 'Copied')).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link)
+  await expect(button(page, 'Copy')).toHaveText('Copy')
+})
+
+test('copies the link on a page that is not secure', async ({ browser }) => {
+  const page = await person(browser)
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined })
+    document.addEventListener('copy', () => (document.title = String(document.getSelection() || (document.activeElement as HTMLInputElement).value)))
+  })
+  await button(page, 'Invite a friend').click()
+  const link = await linkOf(page)
+  await button(page, 'Copy').click()
+  await expect(button(page, 'Copied')).toBeVisible()
+  expect(await page.title()).toBe(link)
+})
+
 test('tries again when a connection never opens', async ({ page }) => {
   await page.addInitScript(() => {
     const Real = WebSocket

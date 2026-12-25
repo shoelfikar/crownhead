@@ -166,7 +166,17 @@ fieldset :checked + span {
 
 #invitation {
   display: grid;
-  gap: 6px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 8px;
+}
+
+#invitation label {
+  grid-column: 1 / -1;
+}
+
+/* As wide as its longer text, so that it does not jump. */
+#copy {
+  min-width: 84px;
 }
 
 #link {

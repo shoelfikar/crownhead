@@ -38,11 +38,15 @@
           <h2></h2>
           <p></p>
         </div>
-        <label id="invitation">Link<input id="link" readonly /></label>
+        <div id="invitation">
+          <label for="link">Link</label>
+          <input id="link" readonly />
+          <button type="button" id="copy" aria-live="polite">Copy</button>
+        </div>
         <div class="actions">
           <button type="button" id="cancel">Cancel</button>
           <button type="button" id="also-invite" class="primary" hidden>Invite a friend</button>
-          <button type="button" id="share" class="primary" hidden>Copy link</button>
+          <button type="button" id="share" class="primary" hidden>Share link</button>
         </div>
       </section>
 
