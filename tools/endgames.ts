@@ -7,7 +7,7 @@ export type Solution = { readonly result: 1 | 0 | -1; readonly plies: number }
 
 const PIECES: readonly Piece[] = [1, 2, -1, -2]
 
-/** Pieces in square order, 7 bits each, plus the side to move. Unique for up to three pieces. */
+/** Pieces in square order, 7 bits each, plus the side to move. Unique for up to six pieces. */
 function idOf({ board, turn }: Position): number {
   // Starts at 1: a white man on a1 has code 0 and would otherwise vanish from the id.
   let id = 1
@@ -18,17 +18,17 @@ function idOf({ board, turn }: Position): number {
   return id * 2 + (turn === WHITE ? 0 : 1)
 }
 
-/** Every legal position with both sides present and at most three pieces. */
-function allPositions(): Position[] {
+/** Every legal position with both sides present, at most `most` pieces, and only these kinds of piece. */
+function allPositions(kinds: readonly Piece[], most: number): Position[] {
   const positions: Position[] = []
   const board: Piece[] = Array(SQUARES).fill(0)
   const place = (firstSquare: number, count: number) => {
     if (board.some((piece) => piece > 0) && board.some((piece) => piece < 0)) {
       for (const turn of [WHITE, BLACK]) positions.push({ board: [...board], turn })
     }
-    if (count === 3) return
+    if (count === most) return
     for (let square = firstSquare; square < SQUARES; square++) {
-      for (const piece of PIECES) {
+      for (const piece of kinds) {
         const uncrowned = (piece === WHITE && rowOf(square) === 7) || (piece === BLACK && rowOf(square) === 0)
         if (uncrowned) continue
         board[square] = piece
@@ -45,9 +45,10 @@ function allPositions(): Position[] {
  * Solves every endgame of up to three pieces by working backward from lost positions. This uses
  * only the rules, no evaluation, so it can prove the computer player right or wrong.
  * It ignores draws by repetition and by the forty-move rule.
+ * With kings alone, which never turn into anything else, four pieces are few enough too.
  */
-export function solveEndgames() {
-  const positions = allPositions()
+export function solveEndgames(kinds: readonly Piece[] = PIECES, most = 3) {
+  const positions = allPositions(kinds, most)
   const indexById = new Map(positions.map((position, index) => [idOf(position), index]))
   // A missing index means the move captured the last enemy piece, which leaves a lost position.
   const next = positions.map((position) =>
@@ -80,7 +81,7 @@ export function solveEndgames() {
       const index = indexById.get(idOf(position))
       if (index !== undefined) return solutionAt(index)
       const ownPieces = position.board.some((piece) => piece * position.turn > 0)
-      if (ownPieces) throw new Error('Only positions with both sides and at most three pieces are solved')
+      if (ownPieces) throw new Error(`Only positions with both sides, at most ${most} pieces and these kinds are solved`)
       return { result: -1, plies: 0 }
     },
   }
