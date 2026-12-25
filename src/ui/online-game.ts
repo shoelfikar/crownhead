@@ -101,7 +101,7 @@ export function createOnline(view: BoardView, table: Table, goHome: () => void) 
     $('#waiting p').textContent = text
     $('#invitation').hidden = !link
     $<HTMLInputElement>('#link').value = link ?? ''
-    $('#share').hidden = !link
+    $('#share').hidden = !link || !navigator.share
     $('#also-invite').hidden = !!link || !suggested
     show('waiting')
   }
@@ -249,20 +249,26 @@ export function createOnline(view: BoardView, table: Table, goHome: () => void) 
     send?.({ type: 'move', round, turn, move: moveText(moves[turn]!) })
   }
 
-  async function share() {
+  async function copy() {
     const input = $<HTMLInputElement>('#link')
-    const button = $('#share')
-    if (navigator.share) return navigator.share({ title: 'Crownhead: 3D checkers', url: input.value }).catch(() => {})
-    input.select()
+    const button = $('#copy')
     // The modern way only exists on secure pages. The old one is the fallback for the others.
     const copied = await navigator.clipboard?.writeText(input.value).then(() => true, () => false)
-    if (!copied && !document.execCommand('copy')) return
-    button.textContent = 'Link copied'
-    setTimeout(() => (button.textContent = 'Copy link'), 2000)
+    if (!copied) {
+      input.select()
+      if (!document.execCommand('copy')) return
+    }
+    button.textContent = 'Copied'
+    setTimeout(() => (button.textContent = 'Copy'), 2000)
   }
 
-  if ('share' in navigator) $('#share').textContent = 'Share link'
-  $('#share').addEventListener('click', share)
+  // Where the browser cannot share, copying is what a player will want to do.
+  $('#copy').classList.toggle('primary', !navigator.share)
+  $('#copy').addEventListener('click', copy)
+  $('#share').addEventListener('click', () => {
+    // Closing the menu without choosing anything counts as an error.
+    navigator.share({ title: 'Crownhead: 3D checkers', url: link! }).catch(() => {})
+  })
   $('#link').addEventListener('focus', () => $<HTMLInputElement>('#link').select())
   $('#also-invite').addEventListener('click', invite)
   $('#cancel').addEventListener('click', leave)

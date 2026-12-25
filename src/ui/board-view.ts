@@ -1,6 +1,6 @@
 import {
-  ACESFilmicToneMapping, DirectionalLight, Mesh, PMREMGenerator, PerspectiveCamera, Plane,
-  PlaneGeometry, Raycaster, Scene, ShadowMaterial, Vector2, Vector3, WebGLRenderer,
+  ACESFilmicToneMapping, DirectionalLight, MathUtils, Mesh, PMREMGenerator, PerspectiveCamera, Plane,
+  PlaneGeometry, Raycaster, Scene, ShadowMaterial, Spherical, Vector2, Vector3, WebGLRenderer,
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
@@ -20,6 +20,8 @@ const TILT = 0.56
 const UPRIGHT_TILT = 0.34
 const MAX_TILT = 1.15
 const MAX_TURN = 0.8
+/** How long the board takes to turn to the other player's side. */
+const TURN_MS = 1000
 /** Share of the view the board may fill, which leaves a margin around it. */
 const FILL = 0.96
 /** Moving further than this many pixels turns the board instead of choosing a square. */
@@ -64,9 +66,12 @@ export async function createBoardView(container: HTMLElement) {
 
   let side: Side = WHITE
   let running: { animation: Animation; startedAt: number | null; finish: () => void } | null = null
+  /** Apart from `running`, so that a game can start while the board still turns. */
+  let turning: { step: Animation; startedAt: number | null } | null = null
   let frameRequested = false
   let frames = 0
   let upright: boolean | null = null
+  const reducesMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
   function draw(now: number) {
     frameRequested = false
@@ -79,6 +84,11 @@ export async function createBoardView(container: HTMLElement) {
       } else {
         requestDraw()
       }
+    }
+    if (turning) {
+      turning.startedAt ??= now
+      if (turning.step(now - turning.startedAt)) resetCamera()
+      else requestDraw()
     }
     frames++
     renderer.render(scene, camera)
@@ -106,15 +116,23 @@ export async function createBoardView(container: HTMLElement) {
     requestDraw()
   }
 
-  /** Puts the camera behind the viewer's side. */
-  function resetCamera() {
-    const turn = side === BLACK ? Math.PI : 0
-    controls.minAzimuthAngle = turn - MAX_TURN
-    controls.maxAzimuthAngle = turn + MAX_TURN
-    camera.position.setFromSphericalCoords(1, upright ? UPRIGHT_TILT : TILT, turn)
+  const sideAngle = () => (side === BLACK ? Math.PI : 0)
+
+  function placeCamera(tilt: number, turn: number) {
+    camera.position.setFromSphericalCoords(1, tilt, turn)
     fitCamera()
     // The light comes from behind the opponent's left, so shadows fall toward the viewer.
     sun.position.set(-5, 9, -3).applyAxisAngle(new Vector3(0, 1, 0), turn)
+  }
+
+  /** Puts the camera behind the viewer's side. */
+  function resetCamera() {
+    const turn = sideAngle()
+    turning = null
+    controls.enabled = true
+    controls.minAzimuthAngle = turn - MAX_TURN
+    controls.maxAzimuthAngle = turn + MAX_TURN
+    placeCamera(upright ? UPRIGHT_TILT : TILT, turn)
   }
 
   function boardFits() {
@@ -193,12 +211,30 @@ export async function createBoardView(container: HTMLElement) {
       if (turned) resetCamera()
       requestDraw()
     },
+    /** Turns the board, from however it lies now, until the given side is nearest. */
+    turnTo(to: Side) {
+      if (to === side) return
+      side = to
+      pieces.faceViewer(to)
+      if (reducesMotion()) return resetCamera()
+      const { phi, theta } = new Spherical().setFromVector3(camera.position)
+      const tilt = upright ? UPRIGHT_TILT : TILT
+      // The short way round.
+      const angle = Math.atan2(Math.sin(sideAngle() - theta), Math.cos(sideAngle() - theta))
+      const step: Animation = (elapsed) => {
+        const progress = MathUtils.smootherstep(elapsed, 0, TURN_MS)
+        placeCamera(MathUtils.lerp(phi, tilt, progress), theta + angle * progress)
+        return elapsed >= TURN_MS
+      }
+      controls.enabled = false
+      turning = { step, startedAt: null }
+      requestDraw()
+    },
     /** Animates a legal move, or one jump of it, on the position now shown. Resolves when it has ended. */
     play(position: Position, move: Move, onlyLeg?: number): Promise<void> {
       const animation = pieces.animate(position, move, onlyLeg)
-      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
       return new Promise((resolve) => {
-        running = { animation: reduced ? () => animation(Infinity) : animation, startedAt: null, finish: resolve }
+        running = { animation: reducesMotion() ? () => animation(Infinity) : animation, startedAt: null, finish: resolve }
         requestDraw()
       })
     },

@@ -47,7 +47,7 @@ function play(match: Match) {
   playComputer(table, match, showHome)
 }
 
-setup.addEventListener('change', () => view.show(startPosition(), chosenSide()))
+setup.addEventListener('change', () => view.turnTo(chosenSide()))
 setup.addEventListener('submit', (event) => {
   event.preventDefault()
   const level = new FormData(setup).get('level') as Level
