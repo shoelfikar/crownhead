@@ -7,6 +7,8 @@ import type { Move } from '../rules/moves.ts'
 export type PieceModels = { readonly light: Mesh; readonly dark: Mesh; readonly lightCrown: Mesh; readonly darkCrown: Mesh }
 /** Moves the pieces to where they belong after some milliseconds. Returns true once it has ended. */
 export type Animation = (elapsed: number) => boolean
+/** Also tells after how many milliseconds the piece touches the board, once for every jump. */
+export type MoveAnimation = Animation & { readonly landings: readonly number[]; readonly jumps: boolean }
 
 const PIECE_HEIGHT = 0.2
 const LEG_MS = 240
@@ -74,7 +76,7 @@ export function createPieces(models: PieceModels) {
    * Plays a legal move on the position now shown: every jump, then removals, then crowning. To play
    * one jump at a time, pass its index in the path; removals and crowning wait for the last one.
    */
-  function animate(position: Position, move: Move, onlyLeg?: number): Animation {
+  function animate(position: Position, move: Move, onlyLeg?: number): MoveAnimation {
     const moving = bySquare.get(move.from)!
     const last = onlyLeg === undefined || onlyLeg === move.path.length - 1
     const captured = last ? move.captured.map((square) => bySquare.get(square)!) : []
@@ -97,7 +99,7 @@ export function createPieces(models: PieceModels) {
     let crown: Group | undefined
     let ended = false
 
-    return (elapsed) => {
+    const step: Animation = (elapsed) => {
       if (ended) return true
       const leg = legs.find((candidate) => elapsed < candidate.end) ?? legs.at(-1)!
       const t = MathUtils.clamp((elapsed - leg.start) / (leg.end - leg.start), 0, 1)
@@ -126,6 +128,7 @@ export function createPieces(models: PieceModels) {
       bySquare.set(move.to, moving)
       return true
     }
+    return Object.assign(step, { landings: legs.map((leg) => leg.end), jumps: move.captured.length > 0 })
   }
 
   return {
