@@ -34,7 +34,29 @@ for (const [name, width, height] of [
     await expect(page.getByRole('button', { name: 'Play the computer' })).toBeEnabled()
     await checkLayout(page)
     await page.screenshot({ path: `test-results/home-${width}.png` })
+    await page.getByLabel('Timer').check()
+    await page.screenshot({ path: `test-results/home-${width}.png` })
+    await page.getByRole('button', { name: 'Play the computer' }).click()
+    await expect(page.getByRole('timer')).toHaveText(/0:/)
+    await expect(page.getByRole('button', { name: 'Resign' })).toBeVisible()
+    await checkLayout(page)
+    // The heading of the other player's turn, with the longest text under it. Online play shows them.
+    await page.evaluate(() => {
+      document.querySelector('.turn h1')!.textContent = 'Their turn'
+      document.querySelector('.turn p')!.textContent = 'Your time ran out, so your last move was random. The computer plays for them until they return.'
+    })
+    await checkLayout(page)
+    await page.screenshot({ path: `test-results/long-${width}.png` })
+    const sound = (await page.getByRole('button', { name: 'Sound' }).boundingBox())!
+    expect(Math.min(sound.width, sound.height)).toBeGreaterThanOrEqual(44)
+    await page.screenshot({ path: `test-results/game-${width}.png` })
+    await page.getByRole('button', { name: 'Resign' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Resign' }).click()
+    await expect(page.getByRole('timer')).toBeHidden()
+    await page.getByRole('button', { name: 'Change level' }).click()
+    await page.getByLabel('Timer').check()
     await page.getByRole('button', { name: 'Invite a friend' }).click()
+    await expect(page.locator('#waiting')).toContainText('A turn takes 30 seconds at most.')
     await expect(page.getByLabel('Link')).toBeVisible()
     await checkLayout(page)
     await page.goto('/?room=0123456789abcdef01234567')

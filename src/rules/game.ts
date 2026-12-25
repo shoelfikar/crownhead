@@ -6,6 +6,8 @@ import { formatPosition } from './notation.ts'
 
 const REPETITIONS = 3
 const QUIET_MOVES_PER_SIDE = 40
+/** With one or two kings each, a win that can be forced takes four moves. More is time for mistakes. */
+const QUIET_MOVES_OF_FEW_KINGS = 15
 
 export type Game = {
   readonly position: Position
@@ -16,6 +18,7 @@ export type Game = {
   readonly recent: readonly string[]
 }
 
+/** `forty-moves` stands for the shorter limit too: pages that were open before it existed know no other word. */
 export type Outcome =
   | { readonly winner: Side; readonly reason: 'no-moves' }
   | { readonly winner: null; readonly reason: 'repetition' | 'forty-moves' }
@@ -34,6 +37,14 @@ export function playMove(game: Game, move: Move): Game {
   return { position, recent: [...(reversible ? game.recent : []), formatPosition(position)] }
 }
 
+/** After how many moves each without progress this position is a draw. */
+export function quietLimit({ board }: Position): number {
+  const pieces = board.filter((piece) => piece !== 0)
+  const white = pieces.filter((piece) => piece > 0).length
+  const fewKings = pieces.every(isKing) && white <= 2 && pieces.length - white <= 2
+  return fewKings ? QUIET_MOVES_OF_FEW_KINGS : QUIET_MOVES_PER_SIDE
+}
+
 /** Returns null while the game goes on. */
 export function outcome({ position, recent }: Game): Outcome | null {
   if (legalMoves(position).length === 0) {
@@ -43,6 +54,6 @@ export function outcome({ position, recent }: Game): Outcome | null {
   if (recent.filter((earlier) => earlier === current).length >= REPETITIONS) {
     return { winner: null, reason: 'repetition' }
   }
-  if (recent.length > QUIET_MOVES_PER_SIDE * 2) return { winner: null, reason: 'forty-moves' }
+  if (recent.length > quietLimit(position) * 2) return { winner: null, reason: 'forty-moves' }
   return null
 }

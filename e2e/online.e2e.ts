@@ -1,98 +1,8 @@
 import { expect, test } from '@playwright/test'
-import type { Browser, Page } from '@playwright/test'
-import { otherAddress } from './client.ts'
-import type { RoomState } from '../src/online/protocol.ts'
-import { WHITE } from '../src/rules/board.ts'
-import { outcome } from '../src/rules/game.ts'
-import { isKing } from '../src/rules/moves.ts'
-import { replay } from '../src/rules/record.ts'
-import { squareName } from '../src/rules/notation.ts'
-
-/** What the server last told each page, overheard on the line. */
-const heard = new WeakMap<Page, RoomState>()
-
-/** Someone in a browser of their own. */
-async function person(browser: Browser, address = '/'): Promise<Page> {
-  const page = await (await browser.newContext({ extraHTTPHeaders: otherAddress() })).newPage()
-  page.on('websocket', (socket) =>
-    socket.on('framereceived', ({ payload }) => {
-      const message = String(payload)
-      if (message.startsWith('{"type":"state"')) heard.set(page, JSON.parse(message))
-    }),
-  )
-  await page.goto(address)
-  return page
-}
-
-const heading = (page: Page) => page.locator('.turn h1')
-const button = (page: Page, name: string) => page.getByRole('button', { name })
-
-async function linkOf(page: Page) {
-  const input = page.getByLabel('Link')
-  await expect(input).toHaveValue(/room=/)
-  return input.inputValue()
-}
-
-async function invite(browser: Browser): Promise<[host: Page, guest: Page, link: string]> {
-  const host = await person(browser)
-  await button(host, 'Invite a friend').click()
-  const link = await linkOf(host)
-  const guest = await person(browser, link)
-  for (const page of [host, guest]) await expect(heading(page)).toHaveText(/turn/)
-  return [host, guest, link]
-}
-
-/** Every square as the page describes it, without what it says about choosing. */
-const boardOf = async (page: Page) =>
-  (await page.locator('#squares button').allTextContents())
-    .map((text) => text.split(', ').slice(0, 2).join(' '))
-    .toSorted()
-
-/** The same description, worked out from the moves that the server sent. */
-function expectedBoard({ moves, side }: RoomState) {
-  return replay(moves)!
-    .game.position.board.map((piece, square) => {
-      const owner = piece * side > 0 ? 'your' : 'opponent’s'
-      return `${squareName(square)} ${piece === 0 ? 'empty' : `${owner} ${isKing(piece) ? 'king' : 'man'}`}`
-    })
-    .toSorted()
-}
-
-async function compareBoards(...pages: Page[]) {
-  const longest = Math.max(...pages.map((page) => heard.get(page)!.moves.length))
-  for (const page of pages) {
-    await expect.poll(() => heard.get(page)!.moves.length).toBe(longest)
-    await expect.poll(() => boardOf(page)).toEqual(expectedBoard(heard.get(page)!))
-  }
-}
-
-/** Plays one whole turn, choosing differently each time. */
-async function takeTurn(page: Page, seed: number) {
-  const before = heard.get(page)!.moves.length
-  await expect(heading(page)).toHaveText('Your turn')
-  while (heard.get(page)!.moves.length === before) {
-    const texts = await page.locator('#squares button').allTextContents()
-    const landings = texts.filter((text) => text.endsWith('can land here'))
-    const choices = landings.length > 0 ? landings : texts.filter((text) => text.endsWith('can move'))
-    if (choices.length > 0) await button(page, choices[seed % choices.length]!).dispatchEvent('click')
-    await page.waitForTimeout(15)
-  }
-}
-
-const whoseTurn = (pages: Page[]) => {
-  const { moves } = heard.get(pages[0]!)!
-  return pages.find((page) => (heard.get(page)!.side === WHITE) === (moves.length % 2 === 0))!
-}
-
-async function playToTheEnd(pages: Page[], beforeTurn?: (turn: number) => Promise<void>) {
-  for (let turn = 0; ; turn++) {
-    await compareBoards(...pages)
-    if (outcome(replay(heard.get(pages[0]!)!.moves)!.game)) break
-    await beforeTurn?.(turn)
-    await takeTurn(whoseTurn(pages), turn * 7)
-  }
-  for (const page of pages) await expect(heading(page)).toHaveText(/won|lost|Draw/)
-}
+import type { Page } from '@playwright/test'
+import { twoKingsAgainstOne } from '../tools/arena.ts'
+import { pair } from './client.ts'
+import { button, compareBoards, heading, heard, invite, linkOf, person, playToTheEnd, takeTurn, whoseTurn } from './people.ts'
 
 test('plays a whole game through a link, with a reload, then another with colors swapped', async ({ browser }) => {
   test.setTimeout(60_000)
@@ -127,6 +37,7 @@ test('finds a random opponent and plays a whole game', async ({ browser }) => {
   const pages = await Promise.all([person(browser), person(browser)])
   for (const page of pages) await button(page, 'Find opponent').click()
   for (const page of pages) await expect(heading(page)).toHaveText(/turn/)
+  for (const page of pages) await expect(page.getByRole('timer')).toHaveText(/^0:(30|2\d)$/)
   await playToTheEnd(pages)
 })
 
@@ -150,7 +61,7 @@ test('lets the computer play for someone who is gone, and gives the seat back', 
   await expect(heading(stays)).toHaveText('Your turn')
 
   await gone.context().setOffline(false)
-  await expect(heading(gone)).toHaveText('Opponent’s turn')
+  await expect(heading(gone)).toHaveText('Their turn')
   await expect(stays.locator('.opponent .detail')).toHaveText(/White|Black/)
   await compareBoards(...pages)
   for (let turn = 0; turn < 4; turn++) {
@@ -177,7 +88,7 @@ test('does not lose a move made just before the connection broke', async ({ brow
   const texts = await player.locator('#squares button').allTextContents()
   await button(player, texts.find((text) => text.endsWith('can move'))!).dispatchEvent('click')
   await player.locator('#squares button', { hasText: 'can land here' }).first().dispatchEvent('click')
-  await expect(heading(player)).toHaveText('Opponent’s turn')
+  await expect(heading(player)).toHaveText('Their turn')
   await player.waitForTimeout(300)
   expect(heard.get(host)!.moves).toEqual([])
   await player.evaluate(() => {
@@ -223,6 +134,35 @@ test('says so when the server does not work, and still plays against the compute
   await button(page, 'Back to the start').click()
   await button(page, 'Play the computer').click()
   await expect(heading(page)).toHaveText('Your turn')
+})
+
+test('calls two kings against one a draw after 15 moves each, on both pages', async ({ browser, baseURL }) => {
+  const moves = twoKingsAgainstOne(1, 30)
+  const last = moves.pop()!.split('-')
+  const { room, white, black } = await pair(baseURL!)
+  for (const [i, move] of moves.entries()) {
+    const player = i % 2 === 0 ? white : black
+    await player.until((state) => state.moves.length === i)
+    player.move(move)
+  }
+  await white.until((state) => state.moves.length === moves.length)
+  // Two browsers take over the seats.
+  const pages: Page[] = []
+  for (const { token } of [white, black]) {
+    const page = await person(browser)
+    await page.evaluate((text) => localStorage.setItem('checkers-token', text!), token)
+    await page.goto(`/?room=${room}`)
+    pages.push(page)
+  }
+  for (const page of pages) await expect(heading(page)).toHaveText(/turn/)
+  await compareBoards(...pages)
+  const mover = pages[moves.length % 2]!
+  for (const square of last) await mover.getByRole('button', { name: new RegExp(`^${square},`) }).dispatchEvent('click')
+  for (const page of pages) {
+    await expect(heading(page)).toHaveText('Draw')
+    await expect(page.locator('.turn p')).toContainText('15 moves each without progress.')
+  }
+  await compareBoards(...pages)
 })
 
 test('copies the link', async ({ browser }) => {

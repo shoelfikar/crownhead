@@ -2,12 +2,12 @@ import { connect } from '../online/connection.ts'
 import type { Connection } from '../online/connection.ts'
 import { CLOSED, isRoomId, isToken, randomHex } from '../online/protocol.ts'
 import type { ClientMessage, RoomState } from '../online/protocol.ts'
-import { WHITE, startPosition } from '../rules/board.ts'
+import { BLACK, WHITE, startPosition } from '../rules/board.ts'
 import { moveText, replay } from '../rules/record.ts'
 import type { BoardView } from './board-view.ts'
 import { show, showProblem } from './screens.ts'
 import type { Table } from './table.ts'
-import { helpedText } from './texts.ts'
+import { helpedText, lateText } from './texts.ts'
 
 /** How long to search before suggesting to invite a friend as well. */
 const SUGGEST_AFTER_MS = 20_000
@@ -50,6 +50,8 @@ export function createOnline(view: BoardView, table: Table, goHome: () => void) 
   let lobby: Connection | null = null
   let room: Connection | null = null
   let state: RoomState | null = null
+  /** When `state` arrived, by the clock of this page. */
+  let heardAt = 0
   /** Null while the line to the room is broken. */
   let send: ((message: ClientMessage) => void) | null = null
   let link: string | null = null
@@ -109,7 +111,7 @@ export function createOnline(view: BoardView, table: Table, goHome: () => void) 
   function find() {
     reset()
     setAddress(null)
-    wait('Looking for an opponent', 'The game starts as soon as someone else is looking too.')
+    wait('Looking for an opponent', 'The game starts as soon as someone else is looking too. A turn takes 30 seconds at most.')
     later(() => {
       suggested = true
       if (!link) wait('Looking for an opponent', 'Nobody yet. You can invite a friend while the search goes on.')
@@ -140,7 +142,7 @@ export function createOnline(view: BoardView, table: Table, goHome: () => void) 
     const current = visit
     $<HTMLButtonElement>('#also-invite').disabled = true
     try {
-      const response = await fetch('/api/rooms', { method: 'POST' })
+      const response = await fetch(`/api/rooms${$<HTMLInputElement>('#timer').checked ? '?timer=30' : ''}`, { method: 'POST' })
       if (!response.ok) throw new Error(`The server answered ${response.status}`)
       const { room: created } = (await response.json()) as { room: string }
       // The search may have found someone, or been cancelled, in the meantime.
@@ -166,6 +168,7 @@ export function createOnline(view: BoardView, table: Table, goHome: () => void) 
         clearTimeout(failing)
         const connectedAgain = state === null
         state = message as RoomState
+        heardAt = performance.now()
         receive(state, id, connectedAgain)
       },
       lost() {
@@ -180,7 +183,8 @@ export function createOnline(view: BoardView, table: Table, goHome: () => void) 
     if (now.opponent === 'expected') {
       if (link || matched) return
       link = `${location.origin}/?room=${id}`
-      const text = 'The first person to open this link plays against you.'
+      const limit = now.timer ? ` A turn takes ${now.timer / 1000} seconds at most.` : ''
+      const text = `The first person to open this link plays against you.${limit}`
       return wait('Invite a friend', lobby ? `${text} The search goes on too.` : text)
     }
     if (now.opponent === 'coming') {
@@ -216,6 +220,12 @@ export function createOnline(view: BoardView, table: Table, goHome: () => void) 
         },
         paused: () =>
           state ? null : { title: 'Connection lost', text: 'Trying again. After 15 seconds the computer plays for you.' },
+        clock() {
+          if (!state || state.left === null) return null
+          const turn = state.moves.length % 2 === 0 ? WHITE : BLACK
+          return { side: turn, left: Math.max(0, state.left - (performance.now() - heardAt)) }
+        },
+        news: () => lateText(state?.late ?? null, table.current.moves.length, now.side),
         note() {
           const agreed = state?.again ?? []
           const gone = state !== null && state.opponent !== 'here'
@@ -236,7 +246,7 @@ export function createOnline(view: BoardView, table: Table, goHome: () => void) 
         again: () => send?.({ type: 'again', round }),
         leave,
       },
-      replay(now.moves)!,
+      { ...replay(now.moves)!, ending: now.ending },
     )
     table.follow(now.moves, now.ending)
   }

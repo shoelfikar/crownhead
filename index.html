@@ -25,11 +25,17 @@
           <label><input type="radio" name="level" value="medium" checked /><span>Medium</span></label>
           <label><input type="radio" name="level" value="hard" /><span>Hard</span></label>
         </fieldset>
-        <fieldset>
-          <legend>Your pieces (White starts)</legend>
-          <label><input type="radio" name="side" value="white" checked /><span><i class="light"></i>White</span></label>
-          <label><input type="radio" name="side" value="black" /><span><i class="dark"></i>Black</span></label>
-        </fieldset>
+        <div class="pair">
+          <fieldset>
+            <legend>Your pieces (White starts)</legend>
+            <label><input type="radio" name="side" value="white" checked /><span><i class="light"></i>White</span></label>
+            <label><input type="radio" name="side" value="black" /><span><i class="dark"></i>Black</span></label>
+          </fieldset>
+          <fieldset>
+            <legend>Timer</legend>
+            <label><input type="checkbox" id="timer" aria-label="Timer, 30 s per turn" /><span></span></label>
+          </fieldset>
+        </div>
         <div class="actions"><button type="button" class="open-rules">Rules</button><button class="primary" id="play" disabled>Loading the board</button></div>
       </form>
 
@@ -68,6 +74,8 @@
           <p></p>
           <span class="unseen"></span>
         </section>
+        <p id="clock" role="timer" aria-label="Time left" hidden></p>
+        <p id="hurry" class="unseen" aria-live="assertive"></p>
         <section class="player you" aria-label="You">
           <h2>You</h2>
           <p class="detail"></p>
@@ -76,6 +84,13 @@
         <div class="actions" id="playing">
           <button type="button" class="open-rules">Rules</button>
           <button type="button" id="reset-view">Reset view</button>
+          <button type="button" id="sound" aria-label="Sound" title="Sound">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor" />
+              <path class="on" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" />
+              <path class="off" d="m16.5 9.5 5 5m0-5-5 5" />
+            </svg>
+          </button>
           <button type="button" id="resign">Resign</button>
         </div>
         <div class="actions" id="finished" hidden>
@@ -94,6 +109,11 @@
       <p>
         A man that reaches the last row becomes a king and its turn ends. You win when your opponent has no move left. The
         game is a draw when the same position comes up three times, or after 40 moves each without a capture or a man moving.
+        With only one or two kings each on the board, 15 such moves are enough.
+      </p>
+      <p>
+        With the timer on, a turn lasts 30 seconds. When time runs out, a random move is played for that player. Games
+        against a random opponent always have the timer.
       </p>
     </dialog>
 

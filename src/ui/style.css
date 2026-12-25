@@ -143,6 +143,32 @@ fieldset :checked + span {
   color: var(--walnut);
 }
 
+.pair {
+  display: flex;
+}
+
+.pair fieldset {
+  flex: 1;
+}
+
+.pair fieldset + fieldset {
+  flex: 0 0 76px;
+  padding-left: 0;
+}
+
+/* Two pairs that belong together are further apart than the choices within them. */
+.pair fieldset:first-child {
+  padding-right: 12px;
+}
+
+#timer + span::before {
+  content: 'Off';
+}
+
+#timer:checked + span::before {
+  content: '30 s';
+}
+
 .online {
   display: flex;
   flex-wrap: wrap;
@@ -289,6 +315,28 @@ i {
   padding: 0 16px 20px;
 }
 
+/* Leaves room for the clock beside it. */
+.turn h1 {
+  width: fit-content;
+}
+
+#clock {
+  grid-area: turn;
+  place-self: start end;
+  margin: 2px 16px 0;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: #0005;
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+#clock.low {
+  background: var(--brass);
+  color: var(--walnut);
+}
+
 .actions {
   grid-area: actions;
   display: flex;
@@ -323,6 +371,28 @@ button:hover {
 button:disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+#sound {
+  flex: none;
+  width: 48px;
+  padding: 0;
+}
+
+#sound svg {
+  display: block;
+  width: 24px;
+  margin: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#sound[aria-pressed='true'] .off,
+#sound[aria-pressed='false'] .on {
+  display: none;
 }
 
 .primary {
@@ -444,6 +514,14 @@ dialog .actions {
   fieldset,
   main .actions {
     padding: 0;
+  }
+
+  .pair fieldset:first-child {
+    padding-right: 12px;
+  }
+
+  #clock {
+    margin-inline: 0;
   }
 
   main #game .actions {

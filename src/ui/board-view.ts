@@ -12,6 +12,8 @@ import { createMarkers } from './markers.ts'
 import type { Marks } from './markers.ts'
 import { createPieces, nearestSquare } from './pieces.ts'
 import type { Animation } from './pieces.ts'
+import { createCoronation, light, sunset } from './result.ts'
+import type { Sound } from './sound.ts'
 
 const HALF_BOARD = 4.66
 const BOARD_BOTTOM = -0.42
@@ -28,7 +30,7 @@ const FILL = 0.96
 const TAP_SLOP = 8
 
 /** Draws the board into a container and keeps it fitted. Draws a frame only when something changed. */
-export async function createBoardView(container: HTMLElement) {
+export async function createBoardView(container: HTMLElement, sound: Sound) {
   const renderer = new WebGLRenderer({ antialias: true, alpha: true })
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
   renderer.shadowMap.enabled = true
@@ -38,10 +40,9 @@ export async function createBoardView(container: HTMLElement) {
   const scene = new Scene()
   const environment = new PMREMGenerator(renderer)
   scene.environment = environment.fromScene(new RoomEnvironment(), 0.04).texture
-  scene.environmentIntensity = 0.7
   environment.dispose()
 
-  const sun = new DirectionalLight('#ffe2bd', 3.2)
+  const sun = new DirectionalLight()
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
   sun.shadow.radius = 5
@@ -56,7 +57,8 @@ export async function createBoardView(container: HTMLElement) {
   const models = await loadModels()
   const pieces = createPieces(models)
   const markers = createMarkers()
-  scene.add(sun, table, ...models.board, markers.group, pieces.group)
+  const coronation = createCoronation()
+  scene.add(sun, table, ...models.board, markers.group, pieces.group, coronation.group)
 
   const camera = new PerspectiveCamera(35, 1, 0.5, 80)
   const controls = new OrbitControls(camera, renderer.domElement)
@@ -68,6 +70,11 @@ export async function createBoardView(container: HTMLElement) {
   let running: { animation: Animation; startedAt: number | null; finish: () => void } | null = null
   /** Apart from `running`, so that a game can start while the board still turns. */
   let turning: { step: Animation; startedAt: number | null } | null = null
+  /** What the winner or the loser sees once the last move has ended. */
+  let ceremony: { step: Animation; startedAt: number | null } | null = null
+  let evening = 0
+  /** Where the viewer sits, as an angle around the board. */
+  let seat = 0
   let frameRequested = false
   let frames = 0
   let upright: boolean | null = null
@@ -88,6 +95,11 @@ export async function createBoardView(container: HTMLElement) {
     if (turning) {
       turning.startedAt ??= now
       if (turning.step(now - turning.startedAt)) resetCamera()
+      else requestDraw()
+    }
+    if (ceremony && !running) {
+      ceremony.startedAt ??= now
+      if (ceremony.step(now - ceremony.startedAt)) ceremony = null
       else requestDraw()
     }
     frames++
@@ -121,8 +133,8 @@ export async function createBoardView(container: HTMLElement) {
   function placeCamera(tilt: number, turn: number) {
     camera.position.setFromSphericalCoords(1, tilt, turn)
     fitCamera()
-    // The light comes from behind the opponent's left, so shadows fall toward the viewer.
-    sun.position.set(-5, 9, -3).applyAxisAngle(new Vector3(0, 1, 0), turn)
+    seat = turn
+    light(scene, sun, seat, evening)
   }
 
   /** Puts the camera behind the viewer's side. */
@@ -203,8 +215,12 @@ export async function createBoardView(container: HTMLElement) {
     show(position: Position, from: Side) {
       const turned = from !== side
       // A move still being animated belongs to the old position.
+      if (running) sound.hush()
       running?.finish()
-      running = null
+      running = ceremony = null
+      coronation.group.visible = false
+      evening = 0
+      light(scene, sun, seat, evening)
       side = from
       pieces.faceViewer(from)
       pieces.show(position)
@@ -232,11 +248,30 @@ export async function createBoardView(container: HTMLElement) {
     },
     /** Animates a legal move, or one jump of it, on the position now shown. Resolves when it has ended. */
     play(position: Position, move: Move, onlyLeg?: number): Promise<void> {
-      const animation = pieces.animate(position, move, onlyLeg)
+      const moving = pieces.animate(position, move, onlyLeg)
+      const reduced = reducesMotion()
+      let heard = false
+      const animation: Animation = (elapsed) => {
+        if (!heard) sound.land(reduced ? [0] : moving.landings, moving.jumps)
+        heard = true
+        return moving(reduced ? Infinity : elapsed)
+      }
       return new Promise((resolve) => {
-        running = { animation: reducesMotion() ? () => animation(Infinity) : animation, startedAt: null, finish: resolve }
+        running = { animation, startedAt: null, finish: resolve }
         requestDraw()
       })
+    },
+    /** Celebrates a win or mourns a loss, as soon as the last move has ended. The next `show` clears it away. */
+    finish(won: boolean) {
+      coronation.group.rotation.y = sideAngle()
+      const animation = won
+        ? coronation.animation
+        : sunset((darkness) => {
+            evening = darkness
+            light(scene, sun, seat, evening)
+          })
+      ceremony = { step: reducesMotion() ? () => animation(Infinity) : animation, startedAt: null }
+      requestDraw()
     },
     /** How many frames were drawn so far. */
     frameCount: () => frames,
